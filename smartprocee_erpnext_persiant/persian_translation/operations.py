@@ -51,6 +51,7 @@ import frappe
 from frappe.database import savepoint
 from frappe.utils import cint, get_datetime, now, now_datetime
 
+from smartprocee_erpnext_persiant.permissions import EXPORT_FILE_PREFIX
 from smartprocee_erpnext_persiant.persian_translation import ownership, snapshots
 from smartprocee_erpnext_persiant.persian_translation.doctype.persian_font_family.persian_font_family import (
 	SKIP_RESTORE_POINT,
@@ -91,6 +92,13 @@ LEASE_KEY = "translations"
 MAX_STORED_ERRORS = 2000
 ACTIVE_STATUSES = ("Queued", "Running")
 FINISHED_STATUSES = ("Completed", "Partial", "Failed", "Cancelled")
+
+# Excel export lifecycle. Every stage is persisted in the operation's `detail`
+# JSON, so the existing DocType needs no schema migration.
+EXPORT_STAGES = ("queued", "reading", "resolving", "building", "saving", "verifying", "completed")
+EXPORT_RETENTION_LIMIT = 3
+EXPORT_DOWNLOAD_PREFIX = "ptm-export-download:"
+EXPORT_DOWNLOAD_TTL = 120
 
 # Action types one operation may contain.
 TRANSLATION_UPSERT = "translation_upsert"
@@ -179,8 +187,9 @@ def start_export(
 			return summarize(row.name)
 	if active:
 		frappe.throw("یک خروجی اکسل در صف یا در حال اجراست. تا پایان آن خروجی تازه‌ای شروع نمی‌شود.")
-	_cleanup_old_exports(user)
-	return _start(kind=EXCEL_EXPORT, detail={"filters": filters})
+	# Starting an export never deletes a previously completed export. Retention
+	# runs only after the new workbook is persisted and verified.
+	return _start(kind=EXCEL_EXPORT, detail={"filters": filters, "stage": "queued"})
 
 
 def start_restore_preview(snapshot: str, mode: str = "full", remove_fonts: int = 0) -> dict:
@@ -438,15 +447,25 @@ def summarize(name: str, with_detail: bool = False) -> dict:
 	plan_blob = detail.pop("plan_blob", None)
 	file_url = doc.file_url or ""
 	file_name = doc.file_name or ""
-	if doc.kind == EXCEL_EXPORT and frappe.session.user not in ("Administrator", doc.owner):
+	can_see_file = frappe.session.user in ("Administrator", doc.owner)
+	if doc.kind == EXCEL_EXPORT and not can_see_file:
 		file_url = ""
 		file_name = ""
+	file_info = (
+		export_file_info(doc)
+		if doc.kind == EXCEL_EXPORT and can_see_file
+		else {"available": False, "file_size": 0, "record": None}
+	)
 	payload = {
 		"name": doc.name,
 		"kind": doc.kind,
 		"status": doc.status,
+		"creation": str(doc.creation or ""),
+		"stage": _export_stage(doc, detail) if doc.kind == EXCEL_EXPORT else "",
 		"file_url": file_url,
 		"file_name": file_name,
+		"file_available": bool(file_info["available"]),
+		"file_size": cint(file_info["file_size"]),
 		"snapshot": doc.snapshot or "",
 		"total_rows": cint(doc.total_rows),
 		"planned": cint(doc.planned),
@@ -486,6 +505,142 @@ def _detail(raw) -> dict:
 	return parsed if isinstance(parsed, dict) else {}
 
 
+def _export_stage(doc, detail: dict | None = None) -> str:
+	"""Current lifecycle stage of an Excel export.
+
+	New operations persist ``detail["stage"]`` at every transition. Historical
+	operations predate stages, so their stage is derived from the fields they do
+	have and never invented as a percentage.
+	"""
+	detail = detail if detail is not None else _detail(doc.detail)
+	stage = str(detail.get("stage") or "")
+	if stage in EXPORT_STAGES or stage in ("failed", "cancelled"):
+		return stage
+	if doc.status == "Queued":
+		return "queued"
+	if doc.status == "Completed":
+		return "completed"
+	if doc.status == "Failed":
+		return "failed"
+	if doc.status == "Cancelled":
+		return "cancelled"
+	if cint(doc.planned) and cint(doc.processed) >= cint(doc.planned):
+		return "building"
+	return "reading"
+
+
+def export_file_path(file_url: str) -> Path | None:
+	"""Resolve one export URL to a path inside the site's private files folder.
+
+	Returns ``None`` for anything outside ``private/files`` or anything that is
+	not an ``.xlsx`` file. Cleanup and downloads both use this one gate.
+	"""
+	url = (file_url or "").strip()
+	prefix = "/private/files/"
+	if not url.startswith(prefix):
+		return None
+	relative = url[len(prefix) :]
+	if not relative or relative.startswith("/") or "\\" in relative:
+		return None
+	root = Path(frappe.get_site_path("private", "files")).resolve()
+	try:
+		path = (root / relative).resolve()
+	except OSError:
+		return None
+	if root not in path.parents:
+		return None
+	if path.suffix.lower() != ".xlsx":
+		return None
+	return path
+
+
+def export_file_record(doc):
+	"""The File row that belongs to this export operation, or ``None``.
+
+	The operation's stored ``file_record`` is preferred. Historical operations
+	fall back to the matched URL and owner, never to another user's file.
+	"""
+	if doc.kind != EXCEL_EXPORT or not doc.file_url:
+		return None
+	fields = [
+		"name",
+		"file_name",
+		"file_url",
+		"file_size",
+		"is_private",
+		"owner",
+		"attached_to_doctype",
+		"attached_to_name",
+		"content_hash",
+	]
+	detail = _detail(doc.detail)
+	record_name = detail.get("file_record")
+	if record_name:
+		row = frappe.db.get_value("File", record_name, fields, as_dict=True)
+		if (
+			row
+			and row.file_url == doc.file_url
+			and row.is_private
+			and row.owner in (doc.owner, "Administrator")
+		):
+			return row
+	rows = frappe.get_all(
+		"File",
+		filters={"file_url": doc.file_url, "is_private": 1},
+		fields=fields,
+		limit_page_length=0,
+	)
+	rows = [row for row in rows if row.owner in (doc.owner, "Administrator")]
+	if not rows:
+		return None
+	rows.sort(
+		key=lambda row: (
+			row.owner == doc.owner and (not doc.file_name or row.file_name == doc.file_name),
+			row.owner == doc.owner,
+			row.file_name == doc.file_name,
+		),
+		reverse=True,
+	)
+	return rows[0]
+
+
+def export_file_info(doc) -> dict:
+	"""Whether this export's file is truly available, plus its recorded size."""
+	record = export_file_record(doc)
+	size = cint(record.file_size) if record else 0
+	available = False
+	if record and doc.status == "Completed" and doc.file_url:
+		path = export_file_path(doc.file_url)
+		if path and path.is_file():
+			try:
+				actual = path.stat().st_size
+				available = actual > 0 and (not size or actual == size)
+			except OSError:
+				available = False
+	return {"available": available, "file_size": size, "record": record}
+
+
+def mark_export_download_active(name: str) -> None:
+	frappe.cache.set_value(
+		EXPORT_DOWNLOAD_PREFIX + str(name),
+		1,
+		expires_in_sec=EXPORT_DOWNLOAD_TTL,
+	)
+
+
+def clear_export_download_active(name: str) -> None:
+	frappe.cache.delete_value(EXPORT_DOWNLOAD_PREFIX + str(name))
+
+
+def export_download_active(name: str) -> bool:
+	return bool(
+		frappe.cache.get_value(
+			EXPORT_DOWNLOAD_PREFIX + str(name),
+			use_local_cache=False,
+		)
+	)
+
+
 def _error_payload(row) -> dict:
 	return {
 		"excel_row": cint(row.excel_row),
@@ -512,10 +667,17 @@ def _check_read(doc) -> None:
 	frappe.throw("دسترسی به این عملیات مجاز نیست.", frappe.PermissionError)
 
 
-def list_operations(limit: int = 20) -> list[dict]:
+def list_operations(limit: int = 20, kind: str | None = None) -> list[dict]:
 	require_system_manager()
+	filters = {}
+	kind = (kind or "").strip()
+	if kind:
+		filters["kind"] = kind
+		if kind == EXCEL_EXPORT and frappe.session.user != "Administrator":
+			filters["owner"] = frappe.session.user
 	names = frappe.get_all(
 		OPERATION,
+		filters=filters,
 		pluck="name",
 		order_by="creation desc",
 		limit_page_length=min(max(cint(limit) or 20, 1), 100),
@@ -1280,103 +1442,412 @@ def _save(doc) -> None:
 
 def _finish_failed(doc, exc) -> None:
 	doc.reload()
+	if doc.kind == EXCEL_EXPORT:
+		detail = _detail(doc.detail)
+		detail["stage"] = "failed"
+		detail.pop("stage_progress", None)
+		doc.detail = json.dumps(detail, ensure_ascii=False)
 	_finish(doc, "Failed", f"عملیات با خطا متوقف شد: {str(exc)[:400]}")
+
+
+def _apply_export_stage(doc, stage: str, *, progress=None, **extra) -> None:
+	"""Update the in-memory export stage/detail without committing yet."""
+	detail = _detail(doc.detail)
+	detail["stage"] = stage
+	if progress is None:
+		detail.pop("stage_progress", None)
+	else:
+		detail["stage_progress"] = {
+			"processed": cint(progress.get("processed")),
+			"total": cint(progress.get("total")),
+		}
+	for key, value in extra.items():
+		if value is None:
+			detail.pop(key, None)
+		else:
+			detail[key] = value
+	doc.detail = json.dumps(detail, ensure_ascii=False)
+	doc.heartbeat = now()
+
+
+def _set_export_stage(doc, stage: str, *, progress=None, **extra) -> None:
+	"""Persist one export stage transition and a fresh heartbeat."""
+	_apply_export_stage(doc, stage, progress=progress, **extra)
+	frappe.db.set_value(
+		OPERATION,
+		doc.name,
+		{"detail": doc.detail, "heartbeat": doc.heartbeat},
+		update_modified=False,
+	)
+	frappe.db.commit()
+
+
+def _lease_matches(operation: str, token: str) -> bool:
+	return frappe.db.get_value(OPERATION, operation, "lease_token") == token
+
+
+def _create_export_file(doc, content: bytes):
+	"""Create one registered private File with one physical workbook.
+
+	Creating the File document with ``content`` uses Frappe's own File lifecycle.
+	Unlike the low-level ``file_manager.save_file`` helper, this path does not
+	write the base file and then write a hash-suffixed file again in
+	``File.before_insert``. The regular File validations, private-file rules and
+	owner assignment remain in force; the File stays unattached so only the
+	owner (or Administrator) can reach it through the private-file gate.
+	"""
+	file_doc = frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": f"persian-translations-{doc.name}.xlsx",
+			"is_private": 1,
+			"content": content,
+		}
+	)
+	file_doc.insert()
+	return file_doc
+
+
+def _verify_export_file(doc, file_doc, expected_size: int) -> None:
+	"""Confirm the persisted File row and its physical workbook are complete."""
+	if cint(file_doc.is_private) != 1:
+		frappe.throw("فایل خروجی باید خصوصی ذخیره شود.")
+	if file_doc.owner != doc.owner:
+		frappe.throw("مالک فایل خروجی با صاحب عملیات یکسان نیست.")
+	if not (file_doc.file_name or "").startswith(EXPORT_FILE_PREFIX) or not (
+		file_doc.file_name or ""
+	).lower().endswith(".xlsx"):
+		frappe.throw("نام فایل خروجی معتبر نیست.")
+	path = export_file_path(file_doc.file_url)
+	if not path or not path.is_file():
+		frappe.throw("فایل خروجی پس از ذخیره پیدا نشد.")
+	try:
+		actual_size = path.stat().st_size
+	except OSError:
+		frappe.throw("فایل خروجی پس از ذخیره قابل خواندن نیست.")
+	if actual_size != expected_size or cint(file_doc.file_size) != expected_size:
+		frappe.throw("اندازهٔ فایل خروجی با محتوای ساخته‌شده برابر نیست.")
+	if file_doc.content_hash:
+		try:
+			digest = hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
+		except OSError:
+			frappe.throw("فایل خروجی پس از ذخیره قابل خواندن نیست.")
+		if digest != file_doc.content_hash:
+			frappe.throw("محتوای فایل خروجی پس از ذخیره تغییر کرده است.")
+
+
+def _remove_new_export_file(file_doc, doc) -> None:
+	"""Remove only the just-created File belonging to this operation."""
+	if not file_doc or not file_doc.name or not frappe.db.exists("File", file_doc.name):
+		return
+	row = frappe.db.get_value(
+		"File",
+		file_doc.name,
+		["owner", "file_name", "is_private"],
+		as_dict=True,
+	)
+	if not row or row.owner != doc.owner or cint(row.is_private) != 1:
+		return
+	if not (row.file_name or "").startswith(EXPORT_FILE_PREFIX):
+		return
+	if f"-{doc.name}" not in (row.file_name or ""):
+		return
+	frappe.delete_doc("File", file_doc.name, force=1, ignore_permissions=True)
+	frappe.db.commit()
 
 
 def _run_excel_export(doc, token: str) -> None:
 	"""Build the filtered workbook in the worker and attach it as a private File."""
-	from frappe.utils.file_manager import save_file
-
 	from smartprocee_erpnext_persiant.persian_translation.excel_io import build_workbook
-	from smartprocee_erpnext_persiant.persian_translation.service import _filtered_payloads
+	from smartprocee_erpnext_persiant.persian_translation.export_engine import collect_rows
 
-	if _cancel_requested(doc.name):
-		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-		return
+	class _ExportCancelled(Exception):
+		pass
 
-	def on_progress(processed: int, total: int) -> None:
+	def check_active():
 		if not _still_owns(doc.name, token):
 			frappe.throw("این خروجی دیگر متعلق به این کارگر نیست.")
 		if _cancel_requested(doc.name):
-			frappe.throw("خروجی اکسل متوقف شد.")
-		frappe.db.set_value(
-			OPERATION,
-			doc.name,
-			{
-				"total_rows": total,
-				"planned": total,
-				"processed": processed,
-				"heartbeat": now(),
-			},
-			update_modified=False,
+			raise _ExportCancelled("خروجی اکسل متوقف شد.")
+
+	def on_stage(stage_name, info=None):
+		check_active()
+		info = info or {}
+		if stage_name == "reading":
+			_set_export_stage(doc, "reading", progress=None, resolved_rows=None)
+		elif stage_name == "resolving":
+			_set_export_stage(
+				doc,
+				"resolving",
+				progress={"processed": 0, "total": cint(info.get("total"))},
+				resolved_rows=None,
+			)
+		elif stage_name == "resolved":
+			_set_export_stage(
+				doc,
+				"building",
+				progress=None,
+				resolved_rows=cint(info.get("rows")),
+			)
+
+	def on_progress(stage_name, processed, total):
+		if stage_name != "resolving":
+			return
+		check_active()
+		_set_export_stage(
+			doc,
+			"resolving",
+			progress={"processed": cint(processed), "total": cint(total)},
 		)
-		frappe.db.commit()
+
+	if _cancel_requested(doc.name):
+		_apply_export_stage(doc, "cancelled", progress=None)
+		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
+		return
 
 	filters = _detail(doc.detail).get("filters") or {}
 	try:
-		rows = _filtered_payloads(
+		rows = collect_rows(
 			filters.get("search") or None,
 			filters.get("app") or None,
 			filters.get("status") or None,
 			filters.get("kind") or None,
 			filters.get("sort_by") or None,
 			filters.get("sort_order") or "asc",
+			on_stage=on_stage,
 			on_progress=on_progress,
+			check_active=check_active,
 		)
-	except Exception as exc:
-		if "متوقف" in str(exc):
-			_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-			return
-		raise
-	if not _still_owns(doc.name, token):
+	except _ExportCancelled:
+		_apply_export_stage(doc, "cancelled", progress=None)
+		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
 		return
+
+	check_active()
+	total_rows = len(rows)
 	content = build_workbook(rows)
-	# Leave the File unattached: Frappe then treats a private File as
-	# owner-only, so another System Manager cannot fetch it from
-	# ``/private/files/`` via the attached Operation's read permission.
-	file_doc = save_file(
-		f"persian-translations-{doc.name}.xlsx",
-		content,
-		None,
-		None,
-		is_private=1,
+	check_active()
+	_set_export_stage(doc, "saving", progress=None, resolved_rows=total_rows)
+	file_doc = _create_export_file(doc, content)
+
+	# From here until `_finish`, the File row and the operation update belong to
+	# one transaction. Do not commit in between: a failed verification rolls the
+	# File insert back and lets File.on_rollback remove the new physical workbook.
+	if not _lease_matches(doc.name, token):
+		frappe.db.rollback()
+		return
+	if _cancel_requested(doc.name):
+		_remove_new_export_file(file_doc, doc)
+		_set_export_stage(doc, "cancelled", progress=None)
+		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
+		return
+
+	_apply_export_stage(
+		doc,
+		"verifying",
+		progress=None,
+		resolved_rows=total_rows,
+		file_record=file_doc.name,
 	)
+	_verify_export_file(doc, file_doc, len(content))
+
+	if not _lease_matches(doc.name, token):
+		frappe.db.rollback()
+		return
+	if _cancel_requested(doc.name):
+		_remove_new_export_file(file_doc, doc)
+		_set_export_stage(doc, "cancelled", progress=None)
+		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
+		return
+
 	doc.reload()
+	detail = _detail(doc.detail)
+	detail["stage"] = "completed"
+	detail.pop("stage_progress", None)
+	detail["resolved_rows"] = total_rows
+	detail["file_record"] = file_doc.name
+	doc.detail = json.dumps(detail, ensure_ascii=False)
 	doc.file_url = file_doc.file_url
 	doc.file_name = file_doc.file_name
-	doc.total_rows = len(rows)
-	doc.planned = len(rows)
-	doc.processed = len(rows)
-	_finish(doc, "Completed", f"{len(rows)} ردیف در فایل اکسل نوشته شد.")
-
-
-def _cleanup_old_exports(user: str) -> None:
-	"""Drop this user's previous export files so one user cannot pile up workbooks."""
-	names = frappe.get_all(
-		OPERATION,
-		filters={"kind": EXCEL_EXPORT, "owner": user, "status": ["in", list(FINISHED_STATUSES)]},
-		pluck="name",
-		limit_page_length=50,
-	)
-	for name in names:
-		_delete_operation_files(name)
-		frappe.db.set_value(OPERATION, name, {"file_url": "", "file_name": ""}, update_modified=False)
-
-
-def _delete_operation_files(name: str) -> None:
-	filters = [
-		["file_name", "like", f"persian-translations-{name}%"],
-	]
-	file_url = frappe.db.get_value(OPERATION, name, "file_url")
-	names = set(frappe.get_all("File", filters=filters, pluck="name"))
-	if file_url:
-		names.update(frappe.get_all("File", filters={"file_url": file_url}, pluck="name"))
-	names.update(
-		frappe.get_all(
-			"File",
-			filters={"attached_to_doctype": OPERATION, "attached_to_name": name},
-			pluck="name",
+	doc.total_rows = total_rows
+	doc.planned = total_rows
+	doc.processed = total_rows
+	_finish(doc, "Completed", f"{total_rows} ردیف در فایل اکسل نوشته شد.")
+	try:
+		_cleanup_expired_exports(doc.owner, protect_name=doc.name)
+	except Exception:  # noqa: BLE001 - retention must not turn a completed export into a failure
+		frappe.log_error(
+			title=f"Persian export retention failed for {doc.name}",
+			message=frappe.get_traceback(),
 		)
+
+
+def _cleanup_expired_exports(user: str, protect_name: str | None = None) -> None:
+	"""Keep the latest three available completed exports for this user.
+
+	Runs only after the new export is persisted and verified. Failed, cancelled
+	or running exports are never selected, operation history is never deleted,
+	and an export whose file is already unavailable does not consume a retention
+	slot.
+	"""
+	rows = frappe.get_all(
+		OPERATION,
+		filters={"kind": EXCEL_EXPORT, "owner": user, "status": "Completed"},
+		fields=["name"],
+		order_by="finished_at desc, creation desc, name desc",
+		limit_page_length=0,
 	)
-	for file_name in names:
+	available = []
+	for row in rows:
+		doc = frappe.get_doc(OPERATION, row.name)
+		if export_file_info(doc)["available"]:
+			available.append(row.name)
+	keep = []
+	if protect_name and protect_name in available:
+		keep.append(protect_name)
+	for name in available:
+		if len(keep) >= EXPORT_RETENTION_LIMIT:
+			break
+		if name not in keep:
+			keep.append(name)
+	protected = set(keep)
+	for name in available:
+		if name in protected:
+			continue
+		try:
+			_delete_operation_files(name, expected_owner=user, protect=protected)
+		except Exception:  # noqa: BLE001 - one cleanup failure must not stop the others
+			frappe.log_error(
+				title=f"Persian export cleanup failed for {name}",
+				message=frappe.get_traceback(),
+			)
+
+
+def _operation_file_records(doc) -> set[str]:
+	"""File rows that are provably this export operation's own workbook."""
+	names = set()
+	detail = _detail(doc.detail)
+	record_name = detail.get("file_record")
+	if record_name and frappe.db.exists("File", record_name):
+		row = frappe.db.get_value(
+			"File",
+			record_name,
+			["name", "file_url", "file_name", "owner"],
+			as_dict=True,
+		)
+		if (
+			row
+			and doc.file_url
+			and row.file_url == doc.file_url
+			and row.owner == doc.owner
+		):
+			names.add(row.name)
+	if doc.file_url:
+		for row in frappe.get_all(
+			"File",
+			filters={"file_url": doc.file_url, "is_private": 1},
+			fields=["name", "file_name", "owner"],
+			limit_page_length=0,
+		):
+			if (
+				row.owner == doc.owner
+				and (row.file_name or "").startswith(EXPORT_FILE_PREFIX)
+				and (row.file_name or "").lower().endswith(".xlsx")
+				and (not doc.file_name or row.file_name == doc.file_name)
+			):
+				names.add(row.name)
+	for row in frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": OPERATION, "attached_to_name": doc.name},
+		fields=["name", "file_name", "owner"],
+		limit_page_length=0,
+	):
+		if (
+			row.owner == doc.owner
+			and (row.file_name or "").startswith(EXPORT_FILE_PREFIX)
+			and (row.file_name or "").lower().endswith(".xlsx")
+		):
+			names.add(row.name)
+	return names
+
+
+def _safe_to_delete_export_file(doc, file_doc) -> bool:
+	"""Every precondition before one expired export File may be deleted."""
+	if not file_doc.name or not frappe.db.exists("File", file_doc.name):
+		return False
+	if cint(file_doc.is_private) != 1:
+		return False
+	if file_doc.owner != doc.owner:
+		return False
+	if doc.file_url and file_doc.file_url != doc.file_url:
+		return False
+	if not (file_doc.file_name or "").startswith(EXPORT_FILE_PREFIX):
+		return False
+	if not (file_doc.file_name or "").lower().endswith(".xlsx"):
+		return False
+	if file_doc.attached_to_doctype not in (None, "") and not (
+		file_doc.attached_to_doctype == OPERATION
+		and file_doc.attached_to_name == doc.name
+	):
+		return False
+	if export_download_active(doc.name):
+		return False
+	if file_doc.file_url:
+		active = frappe.get_all(
+			OPERATION,
+			filters={
+				"kind": EXCEL_EXPORT,
+				"status": ["in", list(ACTIVE_STATUSES)],
+				"file_url": file_doc.file_url,
+				"name": ["!=", doc.name],
+			},
+			pluck="name",
+			limit_page_length=1,
+		)
+		if active:
+			return False
+	return bool(export_file_path(file_doc.file_url))
+
+
+def _delete_operation_files(
+	name: str,
+	expected_owner: str | None = None,
+	protect: set[str] | None = None,
+) -> int:
+	"""Delete only the verified export Files belonging to one operation.
+
+	The operation record itself is historical and is never deleted. The File and
+	operation link metadata are cleared only after the File deletion succeeded.
+	"""
+	if not frappe.db.exists(OPERATION, name):
+		return 0
+	doc = frappe.get_doc(OPERATION, name)
+	if doc.kind != EXCEL_EXPORT:
+		return 0
+	if expected_owner and doc.owner != expected_owner:
+		return 0
+	if protect and name in protect:
+		return 0
+	records = _operation_file_records(doc)
+	if not records:
+		return 0
+	deleted = 0
+	for file_name in records:
+		if not frappe.db.exists("File", file_name):
+			continue
+		file_doc = frappe.get_doc("File", file_name)
+		if not _safe_to_delete_export_file(doc, file_doc):
+			continue
 		frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
+		deleted += 1
+	if deleted:
+		frappe.db.commit()
+		if not _operation_file_records(doc):
+			frappe.db.set_value(
+				OPERATION,
+				name,
+				{"file_url": "", "file_name": ""},
+				update_modified=False,
+			)
+			frappe.db.commit()
+	return deleted
