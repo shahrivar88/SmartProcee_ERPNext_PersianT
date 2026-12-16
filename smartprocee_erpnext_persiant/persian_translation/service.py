@@ -550,44 +550,51 @@ def download_export(name):
 		clear_export_download_active,
 		export_file_path,
 		export_file_record,
+		export_operation_lock,
 		mark_export_download_active,
 	)
 
 	require_system_manager()
 	name = (name or "").strip()
-	if not name or not frappe.db.exists(OPERATION, name):
+	if not name:
 		frappe.throw("عملیات خروجی پیدا نشد.")
-	doc = frappe.get_doc(OPERATION, name)
-	if doc.kind != EXCEL_EXPORT:
-		frappe.throw("این عملیات یک خروجی اکسل نیست.")
-	if frappe.session.user not in ("Administrator", doc.owner):
-		frappe.throw("دانلود این فایل فقط برای صاحب خروجی مجاز است.", frappe.PermissionError)
-	if doc.status != "Completed":
-		frappe.throw("فایل خروجی هنوز آماده نیست.")
-	if not doc.file_url:
-		frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
-	file_row = export_file_record(doc)
-	if not file_row:
-		frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
-	if not file_row.is_private:
-		frappe.throw("فایل خروجی باید خصوصی باشد.")
-	if file_row.owner not in (doc.owner, "Administrator"):
-		frappe.throw("مالکیت فایل خروجی معتبر نیست.", frappe.PermissionError)
-	path = export_file_path(doc.file_url)
-	if not path or not path.is_file():
-		frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
-	mark_export_download_active(name)
-	try:
-		try:
-			content = path.read_bytes()
-		except OSError:
+	with export_operation_lock(name):
+		# Start a fresh transaction inside the per-operation lock so this request
+		# never reads a stale pre-cleanup snapshot.
+		frappe.db.commit()
+		if not frappe.db.exists(OPERATION, name):
+			frappe.throw("عملیات خروجی پیدا نشد.")
+		doc = frappe.get_doc(OPERATION, name)
+		if doc.kind != EXCEL_EXPORT:
+			frappe.throw("این عملیات یک خروجی اکسل نیست.")
+		if frappe.session.user not in ("Administrator", doc.owner):
+			frappe.throw("دانلود این فایل فقط برای صاحب خروجی مجاز است.", frappe.PermissionError)
+		if doc.status != "Completed":
+			frappe.throw("فایل خروجی هنوز آماده نیست.")
+		if not doc.file_url:
 			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
-		frappe.response["filename"] = doc.file_name or "persian-translations.xlsx"
-		frappe.response["filecontent"] = content
-		frappe.response["type"] = "binary"
-		frappe.response["display_content_as"] = "attachment"
-	finally:
-		clear_export_download_active(name)
+		file_row = export_file_record(doc)
+		if not file_row:
+			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+		if not file_row.is_private:
+			frappe.throw("فایل خروجی باید خصوصی باشد.")
+		if file_row.owner not in (doc.owner, "Administrator"):
+			frappe.throw("مالکیت فایل خروجی معتبر نیست.", frappe.PermissionError)
+		path = export_file_path(doc.file_url)
+		if not path or not path.is_file():
+			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+		mark_export_download_active(name)
+		try:
+			try:
+				content = path.read_bytes()
+			except OSError:
+				frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+			frappe.response["filename"] = doc.file_name or "persian-translations.xlsx"
+			frappe.response["filecontent"] = content
+			frappe.response["type"] = "binary"
+			frappe.response["display_content_as"] = "attachment"
+		finally:
+			clear_export_download_active(name)
 
 
 def _file_from_url(file_url: str) -> Path:

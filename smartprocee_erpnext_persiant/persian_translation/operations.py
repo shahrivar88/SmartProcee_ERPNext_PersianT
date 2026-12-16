@@ -45,6 +45,7 @@ import base64
 import hashlib
 import json
 import zlib
+from contextlib import contextmanager
 from pathlib import Path
 
 import frappe
@@ -99,6 +100,9 @@ EXPORT_STAGES = ("queued", "reading", "resolving", "building", "saving", "verify
 EXPORT_RETENTION_LIMIT = 3
 EXPORT_DOWNLOAD_PREFIX = "ptm-export-download:"
 EXPORT_DOWNLOAD_TTL = 120
+EXPORT_LOCK_PREFIX = "ptm-export-lock:"
+EXPORT_LOCK_TIMEOUT = 30
+EXPORT_LOCK_WAIT = 10
 
 # Action types one operation may contain.
 TRANSLATION_UPSERT = "translation_upsert"
@@ -618,6 +622,35 @@ def export_file_info(doc) -> dict:
 			except OSError:
 				available = False
 	return {"available": available, "file_size": size, "record": record}
+
+
+@contextmanager
+def export_operation_lock(name: str):
+	"""Serialize download reads and deletion for one export operation only.
+
+	The lock is keyed per operation in the site's Redis cache, expires on its own
+	if a worker dies, and is released as soon as the file bytes are in memory;
+	it is never held across the HTTP response transfer.
+	"""
+	raw_key = frappe.cache.make_key(EXPORT_LOCK_PREFIX + str(name))
+	key = raw_key.decode("utf-8") if isinstance(raw_key, bytes) else str(raw_key)
+	lock = frappe.cache.lock(
+		key,
+		timeout=EXPORT_LOCK_TIMEOUT,
+		blocking_timeout=EXPORT_LOCK_WAIT,
+	)
+	if not lock.acquire(blocking=True):
+		frappe.throw("این خروجی هم‌اکنون در حال دانلود یا پاک‌سازی است؛ لطفاً چند لحظه بعد دوباره تلاش کنید.")
+	try:
+		yield
+	finally:
+		try:
+			lock.release()
+		except Exception:  # noqa: BLE001 - lock has its own expiry; report release failure
+			frappe.log_error(
+				title=f"Persian export lock release failed for {name}",
+				message=frappe.get_traceback(),
+			)
 
 
 def mark_export_download_active(name: str) -> None:
@@ -1839,45 +1872,48 @@ def _delete_operation_files(
 	"""Delete only the verified export Files belonging to one operation.
 
 	Each File deletion is committed on its own so a failure in a later File
-	cannot silently commit a half-finished multi-file deletion. The operation
-	record itself is historical and is never deleted. The operation link metadata
-	is cleared only after every matching File record is gone.
+	cannot silently commit a half-finished multi-file deletion. The per-operation
+	lock serializes this with an in-flight download. The operation record itself
+	is historical and is never deleted. The operation link metadata is cleared
+	only after every matching File record is gone.
 	"""
-	if not frappe.db.exists(OPERATION, name):
-		return 0
-	doc = frappe.get_doc(OPERATION, name)
-	if doc.kind != EXCEL_EXPORT:
-		return 0
-	if expected_owner and doc.owner != expected_owner:
-		return 0
-	if protect and name in protect:
-		return 0
-	records = _operation_file_records(doc)
-	if not records:
-		return 0
-	deleted = 0
-	errors = []
-	for file_name in sorted(records):
-		if not frappe.db.exists("File", file_name):
-			continue
-		file_doc = frappe.get_doc("File", file_name)
-		if not _safe_to_delete_export_file(doc, file_doc):
-			continue
-		try:
-			frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
-			frappe.db.commit()
-			deleted += 1
-		except Exception as exc:  # noqa: BLE001 - reported after the other Files are attempted
-			frappe.db.rollback()
-			errors.append(exc)
-	if deleted and not _operation_file_records(doc):
-		frappe.db.set_value(
-			OPERATION,
-			name,
-			{"file_url": "", "file_name": ""},
-			update_modified=False,
-		)
+	with export_operation_lock(name):
 		frappe.db.commit()
-	if errors:
-		raise errors[0]
-	return deleted
+		if not frappe.db.exists(OPERATION, name):
+			return 0
+		doc = frappe.get_doc(OPERATION, name)
+		if doc.kind != EXCEL_EXPORT:
+			return 0
+		if expected_owner and doc.owner != expected_owner:
+			return 0
+		if protect and name in protect:
+			return 0
+		records = _operation_file_records(doc)
+		if not records:
+			return 0
+		deleted = 0
+		errors = []
+		for file_name in sorted(records):
+			if not frappe.db.exists("File", file_name):
+				continue
+			file_doc = frappe.get_doc("File", file_name)
+			if not _safe_to_delete_export_file(doc, file_doc):
+				continue
+			try:
+				frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
+				frappe.db.commit()
+				deleted += 1
+			except Exception as exc:  # noqa: BLE001 - reported after the other Files are attempted
+				frappe.db.rollback()
+				errors.append(exc)
+		if deleted and not _operation_file_records(doc):
+			frappe.db.set_value(
+				OPERATION,
+				name,
+				{"file_url": "", "file_name": ""},
+				update_modified=False,
+			)
+			frappe.db.commit()
+		if errors:
+			raise errors[0]
+		return deleted

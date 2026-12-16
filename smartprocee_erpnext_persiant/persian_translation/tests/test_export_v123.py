@@ -401,6 +401,19 @@ class TestExportLifecycleV123(ExportCase):
 		self.assertFalse(result["detail"].get("file_record"))
 		self.assertTrue(operations.get_operation(first["name"])["file_available"])
 
+	def test_download_and_cleanup_respect_per_operation_lock(self):
+		self._seed_one("A")
+		done = self.run_export(app=TEST_APP, search="LIFE A")
+		with patch.object(operations, "EXPORT_LOCK_WAIT", 0.2):
+			with operations.export_operation_lock(done["name"]):
+				with self.assertRaises(frappe.ValidationError):
+					operations._delete_operation_files(done["name"])
+				with self.assertRaises(frappe.ValidationError):
+					service.download_export(done["name"])
+		still = operations.get_operation(done["name"])
+		self.assertTrue(still["file_available"])
+		self.assertTrue(Path(operations.export_file_path(still["file_url"])).is_file())
+
 	def test_verification_failure_rolls_back_new_file_and_keeps_previous(self):
 		self._seed_one("A")
 		first = self.run_export(app=TEST_APP, search="LIFE A")
