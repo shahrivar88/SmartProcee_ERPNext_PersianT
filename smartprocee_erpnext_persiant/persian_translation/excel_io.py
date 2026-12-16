@@ -14,10 +14,12 @@ import hashlib
 import re
 from datetime import datetime
 from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
+from openpyxl.writer.excel import ExcelWriter
 
 from smartprocee_erpnext_persiant.persian_translation.technical import technical_reason
 from smartprocee_erpnext_persiant.persian_translation.validate import check_translation
@@ -100,7 +102,10 @@ def build_workbook(rows) -> bytes:
 	for app in order:
 		_write_sheet(book.create_sheet(), _unique_sheet_title(app, used_titles), groups[app])
 	payload = BytesIO()
-	book.save(payload)
+	# `save_workbook` stamps the current second into `modified`; constructing the
+	# writer directly keeps the fixed timestamp and deterministic package bytes.
+	archive = ZipFile(payload, "w", ZIP_DEFLATED, allowZip64=True)
+	ExcelWriter(book, archive).save()
 	return payload.getvalue()
 
 
