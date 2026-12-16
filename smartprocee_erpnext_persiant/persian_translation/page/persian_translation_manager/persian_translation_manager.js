@@ -67,6 +67,7 @@ class PersianTranslationManager {
 		this.page.set_primary_action("ذخیره", () => this.save());
 		this.page.add_inner_button("اسکن متون", () => this.scan(), "عملیات");
 		this.page.add_inner_button("خروجی اکسل", () => this.export_excel(), "عملیات");
+		this.page.add_inner_button("تاریخچهٔ خروجی‌ها", () => this.open_export_history(), "عملیات");
 		this.page.add_inner_button("ورود از اکسل", () => this.import_excel(), "عملیات");
 		this.page.add_inner_button("صف عملیات", () => this.open_operations(), "عملیات");
 		this.page.add_inner_button("نسخه‌های پشتیبان", () => this.open_snapshots(), "عملیات");
@@ -330,6 +331,24 @@ class PersianTranslationManager {
 					background: var(--control-bg);
 					border-radius: var(--border-radius);
 					padding: 2px var(--padding-xs);
+				}
+				.ptm-progress {
+					height: 4px;
+					width: 100%;
+					overflow: hidden;
+					border-radius: var(--border-radius);
+					background: var(--control-bg);
+					margin-block-end: var(--padding-sm);
+				}
+				.ptm-progress-bar {
+					width: 35%;
+					height: 100%;
+					background: var(--primary);
+					animation: ptm-progress-slide 1.2s ease-in-out infinite;
+				}
+				@keyframes ptm-progress-slide {
+					0% { transform: translateX(-120%); }
+					100% { transform: translateX(320%); }
 				}
 				.ptm-run .ptm-report { max-height: 40vh; }
 				`;
@@ -781,6 +800,13 @@ class PersianTranslationManager {
 		this.operations.open();
 	}
 
+	open_export_history() {
+		if (!this.export_history) {
+			this.export_history = new PersianTranslationExportHistory(this);
+		}
+		this.export_history.open();
+	}
+
 	open_snapshots() {
 		if (!this.snapshots) {
 			this.snapshots = new PersianTranslationSnapshots(this);
@@ -791,20 +817,27 @@ class PersianTranslationManager {
 	/* Every long job is a background operation, so the browser only watches a
 	   record. These three helpers are the only place that starts or continues one. */
 
-	watch(title, operation, on_finish) {
+	watch(title, operation, on_finish, options = {}) {
 		if (!operation || !operation.name) {
 			frappe.msgprint("عملیات ساخته نشد.");
 			return null;
 		}
-		return new PersianTranslationRun(this, title, operation.name, { on_finish }).show();
+		const auto_download = Boolean(options.auto_download && is_running(operation.status || "Queued"));
+		const finish = (finished, run) => {
+			on_finish(finished, run);
+			if (auto_download && finished.kind === "excel_export") {
+				this.maybe_auto_download_export(finished);
+			}
+		};
+		return new PersianTranslationRun(this, title, operation.name, { on_finish: finish }).show();
 	}
 
-	queue(method, args, title, on_finish) {
+	queue(method, args, title, on_finish, options = {}) {
 		frappe.call({
 			method: this.method + "." + method,
 			args,
 			freeze: true,
-			callback: (response) => this.watch(title, response.message || {}, on_finish),
+			callback: (response) => this.watch(title, response.message || {}, on_finish, options),
 		});
 	}
 
@@ -813,7 +846,10 @@ class PersianTranslationManager {
 			method: this.method + ".operation_resume",
 			args: { name: operation.name },
 			freeze: true,
-			callback: (response) => this.watch(operation_title(operation), response.message || {}, on_finish),
+			callback: (response) =>
+				this.watch(operation_title(operation), response.message || {}, on_finish, {
+					auto_download: operation.kind === "excel_export",
+				}),
 		});
 	}
 
@@ -825,14 +861,45 @@ class PersianTranslationManager {
 			run.render_html(import_preview_html(operation, detail.report || {}));
 		} else if (operation.kind === "excel_export") {
 			run.render_html(export_result_html(operation));
-			if (operation.status === "Completed" && operation.file_url) {
-				run.button("دانلود فایل اکسل", true, () =>
+			if (operation.status === "Completed" && operation.file_available === true && operation.file_url) {
+				const label = export_auto_downloaded(operation.name) ? "دانلود دوباره" : "دانلود فایل اکسل";
+				run.button(label, true, () =>
 					open_download(this.method, "download_export", { name: operation.name })
 				);
 			}
 		} else {
 			run.render_html(import_result_html(operation));
 		}
+	}
+
+	maybe_auto_download_export(operation) {
+		if (!operation || operation.kind !== "excel_export") {
+			return false;
+		}
+		if (
+			operation.status !== "Completed" ||
+			operation.file_available !== true ||
+			!operation.file_url
+		) {
+			return false;
+		}
+		if (export_auto_downloaded(operation.name)) {
+			return false;
+		}
+		mark_export_auto_downloaded(operation.name);
+		const started = open_download(this.method, "download_export", { name: operation.name });
+		if (started) {
+			frappe.show_alert({
+				message: "درخواست دانلود فایل اکسل ارسال شد.",
+				indicator: "blue",
+			});
+		} else {
+			frappe.show_alert({
+				message: "دانلود خودکار آغاز نشد؛ از دکمهٔ «دانلود فایل اکسل» استفاده کنید.",
+				indicator: "orange",
+			});
+		}
+		return started;
 	}
 
 	poll_scan() {
@@ -863,9 +930,15 @@ class PersianTranslationManager {
 
 	export_excel() {
 		const { start, page_length, ...args } = this.filters();
-		this.queue("start_export", args, "خروجی اکسل", (operation, run) => {
-			this.show_report(operation, run);
-		});
+		this.queue(
+			"start_export",
+			args,
+			"خروجی اکسل",
+			(operation, run) => {
+				this.show_report(operation, run);
+			},
+			{ auto_download: true }
+		);
 	}
 
 	import_excel() {
@@ -964,6 +1037,24 @@ const OPERATION_KIND_LABELS = {
 	excel_export: "خروجی اکسل",
 };
 
+const EXPORT_STAGE_LABELS = {
+	queued: "در صف",
+	reading: "خواندن ردیف‌های ترجمه",
+	resolving: "استخراج مقادیر ترجمه",
+	building: "ساخت فایل اکسل",
+	saving: "ذخیرهٔ فایل خصوصی",
+	verifying: "بررسی آماده‌بودن فایل",
+	completed: "آماده برای دانلود",
+	failed: "ناموفق",
+	cancelled: "متوقف",
+};
+
+const EXPORT_AUTO_DOWNLOAD_PREFIX = "ptm_export_auto_downloaded:";
+const EXPORT_AUTO_DOWNLOADED_THIS_PAGE = new Set();
+const POLL_INTERVAL_MS = 1500;
+const MAX_POLL_FAILURES = 5;
+const POLL_BACKOFF_CAP_MS = 10000;
+
 const SNAPSHOT_KIND_LABELS = {
 	install_baseline: "وضعیت پایه هنگام نصب",
 	adopted_state: "وضعیت شروع مدیریت سایت",
@@ -989,9 +1080,123 @@ function esc(value) {
 	return frappe.utils.escape_html(value == null ? "" : String(value));
 }
 
+function export_stage(operation) {
+	if (operation && operation.stage) {
+		return operation.stage;
+	}
+	const detail = (operation && operation.detail) || {};
+	if (detail.stage) {
+		return detail.stage;
+	}
+	if (!operation) {
+		return "queued";
+	}
+	if (operation.status === "Completed") {
+		return "completed";
+	}
+	if (operation.status === "Queued") {
+		return "queued";
+	}
+	if (operation.status === "Failed") {
+		return "failed";
+	}
+	if (operation.status === "Cancelled") {
+		return "cancelled";
+	}
+	return "reading";
+}
+
+function export_stage_label(operation) {
+	return EXPORT_STAGE_LABELS[export_stage(operation)] || "در حال آماده‌سازی فایل اکسل";
+}
+
+function format_file_size(bytes) {
+	const size = cint(bytes);
+	if (!size) {
+		return "—";
+	}
+	if (size < 1024) {
+		return `${size} بایت`;
+	}
+	if (size < 1024 * 1024) {
+		return `${(size / 1024).toFixed(1)} کیلوبایت`;
+	}
+	return `${(size / (1024 * 1024)).toFixed(1)} مگابایت`;
+}
+
+function export_auto_downloaded(name) {
+	if (EXPORT_AUTO_DOWNLOADED_THIS_PAGE.has(name)) {
+		return true;
+	}
+	try {
+		return window.sessionStorage.getItem(EXPORT_AUTO_DOWNLOAD_PREFIX + name) === "1";
+	} catch (error) {
+		return false;
+	}
+}
+
+function mark_export_auto_downloaded(name) {
+	EXPORT_AUTO_DOWNLOADED_THIS_PAGE.add(name);
+	try {
+		window.sessionStorage.setItem(EXPORT_AUTO_DOWNLOAD_PREFIX + name, "1");
+	} catch (error) {
+		// Session storage can be disabled by browser privacy settings; the
+		// in-page set still prevents duplicate automatic downloads in this page.
+	}
+}
+
+/* Same-origin authenticated GET through the existing protected endpoint.
+   A hidden anchor starts a normal browser download without opening a popup
+   window. The endpoint still enforces session, role and ownership. */
 function open_download(method, endpoint, args) {
-	const params = new URLSearchParams(args);
-	window.open(frappe.urllib.get_full_url(`/api/method/${method}.${endpoint}?${params.toString()}`));
+	try {
+		const params = new URLSearchParams(args);
+		const url = frappe.urllib.get_full_url(`/api/method/${method}.${endpoint}?${params.toString()}`);
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = "";
+		link.rel = "noopener";
+		link.style.display = "none";
+		document.body.appendChild(link);
+		link.click();
+		document.body.removeChild(link);
+		return true;
+	} catch (error) {
+		frappe.show_alert({
+			message: "دانلود آغاز نشد؛ لطفاً دکمهٔ دانلود را دوباره بزنید.",
+			indicator: "red",
+		});
+		return false;
+	}
+}
+
+function readable_error(xhr) {
+	try {
+		const data = xhr && xhr.responseJSON;
+		if (!data) {
+			return "";
+		}
+		if (data._server_messages) {
+			const messages = JSON.parse(data._server_messages);
+			if (messages && messages.length) {
+				try {
+					const parsed = JSON.parse(messages[0]);
+					return parsed.message || String(messages[0]);
+				} catch (error) {
+					return String(messages[0]);
+				}
+			}
+		}
+		if (data.exc_type) {
+			return "خطای سرور: " + data.exc_type;
+		}
+		if (data.message) {
+			return String(data.message);
+		}
+	} catch (error) {
+		return "";
+	}
+	return "";
 }
 
 /* A wrapped workbook of the rows this operation refused is the only diagnostic
@@ -1007,31 +1212,114 @@ function open_operation_errors(method, name) {
 /* Watch one operation record until it settles. The record is the report, so a
    closed tab loses nothing and a reopened dialog re-reads the same state.
    Leaving the page ends the watch: Frappe hides the dialog on a route change, and
-   the operation stays readable from "صف عملیات". */
+   the operation stays readable from "صف عملیات" and the export history.
+   Polling never overlaps, keeps one timer, retries transient failures a bounded
+   number of times with backoff, and stops on terminal states or hard errors. */
 function watch_operation(method, name, handlers) {
 	let stopped = false;
-	const tick = () => {
+	let timer = null;
+	let inFlight = false;
+	let failures = 0;
+	let retry = null;
+
+	const stop = () => {
+		stopped = true;
+		if (timer) {
+			clearTimeout(timer);
+			timer = null;
+		}
+	};
+
+	const schedule = (delay) => {
 		if (stopped || !on_manager_page()) {
 			return;
 		}
+		if (timer) {
+			clearTimeout(timer);
+		}
+		timer = setTimeout(tick, delay);
+	};
+
+	const fail = (xhr) => {
+		if (stopped) {
+			return;
+		}
+		const status = xhr && xhr.status;
+		const retryable = !status || status === 429 || status >= 500;
+		failures += 1;
+		const detail = readable_error(xhr);
+		if (retryable && failures <= MAX_POLL_FAILURES) {
+			if (handlers.on_retry) {
+				handlers.on_retry(
+					failures,
+					detail || "ارتباط با سرور موقتاً برقرار نشد؛ تلاش دوباره برای دریافت وضعیت…"
+				);
+			}
+			const delay = Math.min(POLL_INTERVAL_MS * Math.pow(2, failures - 1), POLL_BACKOFF_CAP_MS);
+			schedule(delay);
+			return;
+		}
+		stop();
+		const message =
+			detail ||
+			(retryable
+				? "دریافت وضعیت عملیات پس از چند تلاش ناموفق ماند."
+				: "دریافت وضعیت عملیات ناموفق بود.");
+		if (handlers.on_error) {
+			handlers.on_error(message, retry);
+		}
+	};
+
+	const tick = () => {
+		timer = null;
+		if (stopped || inFlight || !on_manager_page()) {
+			return;
+		}
+		inFlight = true;
 		frappe.call({
 			method: method + ".operation_status",
 			args: { name },
 			callback: (response) => {
+				inFlight = false;
+				if (stopped) {
+					return;
+				}
+				failures = 0;
 				const operation = response.message || {};
 				handlers.on_update(operation);
 				if (is_running(operation.status)) {
-					setTimeout(tick, 1500);
+					schedule(POLL_INTERVAL_MS);
 					return;
 				}
+				stop();
 				handlers.on_finish(operation);
+			},
+			error: (xhr) => {
+				inFlight = false;
+				fail(xhr);
 			},
 		});
 	};
-	tick();
-	return () => {
-		stopped = true;
+
+	retry = () => {
+		if (!stopped) {
+			return;
+		}
+		stopped = false;
+		failures = 0;
+		if (timer) {
+			clearTimeout(timer);
+			timer = null;
+		}
+		if (handlers.on_retry_start) {
+			handlers.on_retry_start();
+		}
+		tick();
 	};
+
+	tick();
+	const stop_fn = () => stop();
+	return stop_fn;
 }
 
 class PersianTranslationRun {
@@ -1045,16 +1333,32 @@ class PersianTranslationRun {
 		});
 		this.$body = $(`<div class="ptm-run"></div>`).appendTo(this.dialog.body);
 		this.$status = $(`<div class="ptm-run-status text-muted"></div>`).appendTo(this.$body);
+		this.$progress = $(
+			`<div class="ptm-progress" hidden><div class="ptm-progress-bar"></div></div>`
+		).appendTo(this.$body);
 		this.$counters = $(`<div class="ptm-run-counters"></div>`).appendTo(this.$body);
 		this.$report = $(`<div class="ptm-report"></div>`).appendTo(this.$body);
 		this.$actions = $(`<div class="ptm-row-actions"></div>`).appendTo(this.$body);
 		this.$note = $(`<div class="ptm-note"></div>`).appendTo(this.$body);
+		this.$retryButton = null;
 		this.watch = watch_operation(manager.method, name, {
-			on_update: (operation) => this.update(operation),
+			on_update: (operation) => {
+				this.clear_error();
+				this.update(operation);
+			},
 			on_finish: (operation) => {
+				this.clear_error();
 				this.update(operation);
 				on_finish(operation, this);
 			},
+			on_retry: (failures, message) => {
+				this.$status.text(message);
+			},
+			on_retry_start: () => {
+				this.clear_error();
+				this.$status.text("در حال اتصال دوباره برای دریافت وضعیت…");
+			},
+			on_error: (message, retry) => this.show_error(message, retry),
 		});
 	}
 
@@ -1068,19 +1372,51 @@ class PersianTranslationRun {
 		this.dialog.hide();
 	}
 
+	clear_error() {
+		if (this.$retryButton) {
+			this.$retryButton.remove();
+			this.$retryButton = null;
+		}
+	}
+
+	show_error(message, retry) {
+		this.$progress.hide();
+		this.$status.text(message);
+		this.$counters.empty();
+		this.clear_error();
+		this.$retryButton = $(`<button class="btn btn-sm btn-primary"></button>`)
+			.text("تلاش دوباره برای دریافت وضعیت")
+			.on("click", () => {
+				this.clear_error();
+				if (typeof retry === "function") {
+					retry();
+				}
+			})
+			.appendTo(this.$actions);
+	}
+
 	update(operation) {
 		const status = OPERATION_STATUS_LABELS[operation.status] || operation.status || "";
 		const title = operation_title(operation);
 		if (is_running(operation.status)) {
-			this.$status.text(
-				`${title} — ${status}. در حال پردازش فایل؛ لطفاً منتظر بمانید و این پنجره را نبندید.`
-			);
+			if (operation.kind === "excel_export") {
+				this.$status.text(`${title} — ${status} · ${export_stage_label(operation)}`);
+			} else {
+				this.$status.text(
+					`${title} — ${status}. در حال پردازش فایل؛ لطفاً منتظر بمانید و این پنجره را نبندید.`
+				);
+			}
 		} else if (operation.summary) {
 			this.$status.text(`${title} — ${status} · ${operation.summary}`);
 		} else {
 			this.$status.text(`${title} — ${status}`);
 		}
 		this.$counters.empty();
+		if (operation.kind === "excel_export") {
+			this.update_export_counters(operation);
+			return;
+		}
+		this.$progress.hide();
 		if (cint(operation.planned)) {
 			$(`<span class="ptm-badge"></span>`)
 				.text(`پیشرفت: ${cint(operation.processed)} از ${cint(operation.planned)}`)
@@ -1096,6 +1432,35 @@ class PersianTranslationRun {
 			.forEach(([label, value]) =>
 				$(`<span class="ptm-badge"></span>`).text(`${label}: ${value}`).appendTo(this.$counters)
 			);
+	}
+
+	update_export_counters(operation) {
+		if (is_running(operation.status)) {
+			this.$progress.show();
+			const detail = operation.detail || {};
+			const progress = detail.stage_progress || {};
+			const stage = export_stage(operation);
+			if (stage === "resolving" && cint(progress.total)) {
+				$(`<span class="ptm-badge"></span>`)
+					.text(
+						`${EXPORT_STAGE_LABELS.resolving}: ${cint(progress.processed)} از ${cint(
+							progress.total
+						)}`
+					)
+					.appendTo(this.$counters);
+			} else if (cint(detail.resolved_rows)) {
+				$(`<span class="ptm-badge"></span>`)
+					.text(`${cint(detail.resolved_rows)} ردیف`)
+					.appendTo(this.$counters);
+			}
+			return;
+		}
+		this.$progress.hide();
+		if (operation.status === "Completed" && cint(operation.planned)) {
+			$(`<span class="ptm-badge"></span>`)
+				.text(`پیشرفت: ${cint(operation.processed)} از ${cint(operation.planned)}`)
+				.appendTo(this.$counters);
+		}
 	}
 
 	render_html(html) {
@@ -1150,14 +1515,23 @@ function import_preview_html(operation, report) {
 }
 
 function export_result_html(operation) {
-	const total = cint(operation.processed) || cint(operation.total_rows);
+	const total = cint(operation.planned) || cint(operation.processed) || cint(operation.total_rows);
 	if (operation.status === "Completed") {
-		return `<p>${total} ردیف در فایل اکسل نوشته شد. دانلود فقط برای صاحب همین خروجی است.</p>`;
+		if (operation.file_available === true && operation.file_url) {
+			return `<p>${total} ردیف در فایل اکسل نوشته شد. فایل آمادهٔ دانلود است؛ دانلود فقط برای صاحب همین خروجی مجاز است.</p>`;
+		}
+		const summary = operation.summary ? `<p>${esc(operation.summary)}</p>` : "";
+		return `${summary}<p class="ptm-note">فایل این خروجی دیگر در دسترس نیست یا حذف شده است.</p>`;
 	}
-	if (operation.summary) {
-		return `<p>${esc(operation.summary)}</p>`;
+	if (operation.status === "Failed" || operation.status === "Cancelled" || operation.status === "Partial") {
+		return `<p>${esc(
+			operation.summary ||
+				`خروجی اکسل — ${OPERATION_STATUS_LABELS[operation.status] || operation.status || ""}`
+		)}</p>`;
 	}
-	return `<p>خروجی اکسل — ${esc(OPERATION_STATUS_LABELS[operation.status] || operation.status || "")}</p>`;
+	const detail = operation.detail || {};
+	const resolved = cint(detail.resolved_rows);
+	return `<p>${esc(export_stage_label(operation))}${resolved ? ` — ${resolved} ردیف` : ""}</p>`;
 }
 
 function import_result_html(operation) {
@@ -1314,6 +1688,7 @@ class PersianTranslationOperations {
 		frappe.call({
 			method: this.method + ".operation_list",
 			args: { limit: 20 },
+			error: (xhr) => this.render_error(readable_error(xhr) || "دریافت فهرست عملیات ناموفق بود."),
 			callback: (response) => {
 				const operations = response.message || [];
 				this.render(operations);
@@ -1322,6 +1697,15 @@ class PersianTranslationOperations {
 				}
 			},
 		});
+	}
+
+	render_error(message) {
+		this.$body.empty();
+		$(`<div class="ptm-note text-muted"></div>`).text(message).appendTo(this.$body);
+		$(`<button class="btn btn-sm btn-default"></button>`)
+			.text("تلاش دوباره")
+			.on("click", () => this.load())
+			.appendTo(this.$body);
 	}
 
 	render(operations) {
@@ -1339,15 +1723,33 @@ class PersianTranslationOperations {
 		$(`<div class="ptm-group-label"></div>`)
 			.text(`${operation_title(operation)} — ${status}`)
 			.appendTo($row);
+		const progress_text =
+			operation.kind === "excel_export" && is_running(operation.status)
+				? export_stage_label(operation)
+				: cint(operation.planned)
+					? `پیشرفت: ${cint(operation.processed)} از ${cint(operation.planned)}`
+					: "";
 		const meta = [
 			operation.name,
 			operation.file_name || operation.snapshot,
 			operation.started_at ? `شروع: ${operation.started_at}` : "",
-			cint(operation.planned) ? `پیشرفت: ${cint(operation.processed)} از ${cint(operation.planned)}` : "",
+			progress_text,
+			operation.kind === "excel_export" && cint(operation.file_size)
+				? `حجم: ${format_file_size(operation.file_size)}`
+				: "",
 		].filter(Boolean);
 		$(`<div class="ptm-note" dir="auto"></div>`).text(meta.join(" · ")).appendTo($row);
 		if (operation.summary) {
 			$(`<div class="ptm-note"></div>`).text(operation.summary).appendTo($row);
+		}
+		if (
+			operation.kind === "excel_export" &&
+			operation.status === "Completed" &&
+			!(operation.file_available === true && operation.file_url)
+		) {
+			$(`<div class="ptm-note"></div>`)
+				.text("فایل این خروجی دیگر در دسترس نیست.")
+				.appendTo($row);
 		}
 		const $actions = $(`<div class="ptm-row-actions"></div>`).appendTo($row);
 		if (operation.status === "Running" && operation.stale) {
@@ -1379,9 +1781,15 @@ class PersianTranslationOperations {
 				.on("click", () => this.show_report(operation))
 				.appendTo($actions);
 		}
-		if (operation.kind === "excel_export" && operation.status === "Completed" && operation.file_url) {
+		if (
+			operation.kind === "excel_export" &&
+			operation.status === "Completed" &&
+			operation.file_available === true &&
+			operation.file_url
+		) {
+			const label = export_auto_downloaded(operation.name) ? "دانلود دوباره" : "دانلود فایل اکسل";
 			$(`<button class="btn btn-xs btn-primary"></button>`)
-				.text("دانلود فایل اکسل")
+				.text(label)
 				.on("click", () => open_download(this.method, "download_export", { name: operation.name }))
 				.appendTo($actions);
 		}
@@ -1410,9 +1818,168 @@ class PersianTranslationOperations {
 	}
 
 	show_report(operation) {
-		this.manager.watch(operation_title(operation), operation, (finished, run) =>
-			this.manager.show_report(finished, run)
+		this.manager.watch(
+			operation_title(operation),
+			operation,
+			(finished, run) => this.manager.show_report(finished, run),
+			{ auto_download: operation.kind === "excel_export" && is_running(operation.status) }
 		);
+	}
+}
+
+class PersianTranslationExportHistory {
+	constructor(manager) {
+		this.manager = manager;
+		this.method = manager.method;
+		this.operations = [];
+		this.timer = null;
+		this.dialog = new frappe.ui.Dialog({
+			title: "تاریخچهٔ خروجی‌های اکسل",
+			size: "extra-large",
+			primary_action_label: "بستن",
+			primary_action: () => this.close(),
+		});
+		this.$body = $(`<div class="ptm-ops"></div>`).appendTo(this.dialog.body);
+	}
+
+	open() {
+		this.dialog.show();
+		this.load();
+	}
+
+	close() {
+		this.stop();
+		this.dialog.hide();
+	}
+
+	stop() {
+		if (this.timer) {
+			clearTimeout(this.timer);
+			this.timer = null;
+		}
+	}
+
+	load() {
+		this.stop();
+		if (!on_manager_page()) {
+			return;
+		}
+		this.$body.html(`<div class="text-muted">در حال خواندن…</div>`);
+		frappe.call({
+			method: this.method + ".operation_list",
+			args: { limit: 20, kind: "excel_export" },
+			error: (xhr) =>
+				this.render_error(readable_error(xhr) || "دریافت تاریخچهٔ خروجی‌ها ناموفق بود."),
+			callback: (response) => {
+				this.operations = response.message || [];
+				this.render();
+				if (this.operations.some((operation) => is_running(operation.status))) {
+					this.timer = setTimeout(() => this.load(), 2000);
+				}
+			},
+		});
+	}
+
+	render_error(message) {
+		this.$body.empty();
+		$(`<div class="ptm-note text-muted"></div>`).text(message).appendTo(this.$body);
+		$(`<button class="btn btn-sm btn-default"></button>`)
+			.text("تلاش دوباره")
+			.on("click", () => this.load())
+			.appendTo(this.$body);
+	}
+
+	latest_available() {
+		return this.operations.find(
+			(operation) =>
+				operation.status === "Completed" &&
+				operation.file_available === true &&
+				operation.file_url
+		);
+	}
+
+	render() {
+		this.$body.empty();
+		$(`<div class="ptm-row-actions"></div>`)
+			.append(
+				$(`<button class="btn btn-sm btn-primary"></button>`)
+					.text("دانلود آخرین خروجی")
+					.prop("disabled", !this.latest_available())
+					.on("click", () => {
+						const latest = this.latest_available();
+						if (latest) {
+							open_download(this.method, "download_export", { name: latest.name });
+						}
+					})
+			)
+			.append(
+				$(`<button class="btn btn-sm btn-default"></button>`)
+					.text("به‌روزرسانی")
+					.on("click", () => this.load())
+			)
+			.appendTo(this.$body);
+		$(`<p class="ptm-note"></p>`)
+			.text(
+				"سه خروجی موفق و در دسترس آخر هر کاربر نگه داشته می‌شود. با شروع خروجی تازه، خروجی قبلی حذف نمی‌شود و فقط پس از آماده‌شدن خروجی جدید، خروجی‌های قدیمی‌تر پاک می‌شوند."
+			)
+			.appendTo(this.$body);
+		if (!this.operations.length) {
+			this.$body.append($(`<div class="ptm-empty text-muted"></div>`).text("هنوز خروجی اکسلی ثبت نشده است."));
+			return;
+		}
+		this.operations.forEach((operation) => this.render_row(operation));
+	}
+
+	render_row(operation) {
+		const $row = $(`<div class="ptm-group"></div>`).appendTo(this.$body);
+		const status = OPERATION_STATUS_LABELS[operation.status] || operation.status || "";
+		$(`<div class="ptm-group-label"></div>`)
+			.text(`${operation_title(operation)} — ${status}`)
+			.appendTo($row);
+		const when = operation.finished_at || operation.started_at || operation.creation || "";
+		const rows = cint(operation.total_rows) || cint(operation.processed);
+		const available =
+			operation.status === "Completed" &&
+			operation.file_available === true &&
+			operation.file_url;
+		const availability = available
+			? "آماده برای دانلود"
+			: operation.status === "Completed"
+				? "فایل در دسترس نیست"
+				: export_stage_label(operation);
+		const meta = [
+			operation.name,
+			when ? `زمان: ${when}` : "",
+			rows ? `ردیف‌ها: ${rows}` : "",
+			cint(operation.file_size) ? `حجم: ${format_file_size(operation.file_size)}` : "",
+			availability,
+		].filter(Boolean);
+		$(`<div class="ptm-note" dir="auto"></div>`).text(meta.join(" · ")).appendTo($row);
+		const $actions = $(`<div class="ptm-row-actions"></div>`).appendTo($row);
+		if (available) {
+			const label = export_auto_downloaded(operation.name) ? "دانلود دوباره" : "دانلود فایل اکسل";
+			$(`<button class="btn btn-xs btn-primary"></button>`)
+				.text(label)
+				.on("click", () => open_download(this.method, "download_export", { name: operation.name }))
+				.appendTo($actions);
+		}
+		if (is_running(operation.status)) {
+			$(`<button class="btn btn-xs btn-default"></button>`)
+				.text("نمایش پیشرفت")
+				.on("click", () => {
+					this.stop();
+					this.manager.watch(
+						operation_title(operation),
+						operation,
+						(finished, run) => {
+							this.manager.show_report(finished, run);
+							this.load();
+						},
+						{ auto_download: true }
+					);
+				})
+				.appendTo($actions);
+		}
 	}
 }
 
