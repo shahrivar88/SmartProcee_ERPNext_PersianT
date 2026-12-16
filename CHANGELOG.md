@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.2.3]
+
+### Excel export reliability
+
+- Automatic download runs only after an export is `Completed`, belongs to the signed-in owner, has `file_available=true`, and has not already auto-downloaded in the current browser session. Downloads use a same-origin authenticated GET through `download_export` with a hidden anchor, not a popup window.
+- Manual actions remain available: download, download again, and download the latest available export. A new lightweight export history in the Translation Manager lists export time, operation id, status, record count, file size, availability and download action for the current user's exports (Administrator retains existing administrator visibility).
+- Starting a new export no longer deletes a previous export. Retention keeps the latest three completed exports whose private files are available per user; cleanup runs only after a new export is persisted and verified. Failed, cancelled and running exports never invalidate earlier files, and operation history is never deleted.
+- Export files are created through the Frappe `File` document with `content`, producing one registered private File and one physical workbook. This removes the duplicate base file left by the low-level `file_manager.save_file` path in Frappe 16.60.2 while keeping File validations and private-file ownership.
+- Export stages are persisted in the operation `detail` JSON: `queued`, `reading`, `resolving`, `building`, `saving`, `verifying`, `completed`. The running UI uses an indeterminate bar and separate stage counters; 100% is shown only after completion and file availability.
+- Polling has request overlap protection, one timer, bounded retry with exponential backoff for transient failures, manual retry after hard errors, and clear Persian messages when a completed export's file is no longer available.
+
+### Excel export performance
+
+- New dedicated `export_engine.collect_rows` pipeline reads the matching source rows once, resolves location and translation values in one pass with operation-local references to Frappe's existing caches, filters and sorts once, and no longer calls the paginated grid path per page. Filtered exports no longer re-read the whole matching dataset for every output page.
+- Workbook generation uses openpyxl write-only mode while preserving worksheets, worksheet order, headers, column widths, frozen header, cell values, text-cell protection against formulas, row order and identity/import round-trip compatibility.
+- Progress commits are bounded during row resolution instead of committing every 100 rows.
+
+### Documentation and tests
+
+- Added `docs/EXCEL_EXPORT.md` with lifecycle, retention, download, migration, rollback, benchmark status and limitations.
+- Added regression coverage for export retrieval semantics, workbook features and large synthetic workbooks, retention, failure/cancellation, missing-file handling, path traversal, ownership and frontend contracts.
+
+### Benchmark status
+
+- Baseline measured in the diagnostic run: 29,973 records in about 399 seconds on the operational environment (read-only diagnostic evidence).
+- The new implementation's end-to-end benchmark and 100,000-record test require an owner-approved disposable test site. They were not run on the operational site. See `docs/EXCEL_EXPORT.md` for the blocker and the benchmark procedure.
+
 ## [1.2.2]
 
 ### Desk navigation

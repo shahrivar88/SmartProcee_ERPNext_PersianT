@@ -54,6 +54,8 @@ This is an application schema assumption. Do not add `app` to those core tables.
 | Desktop Icon nesting | 16.53 hides children whose `parent_icon` is not a visible top-level icon | Persianizer icon is top-level (`parent_icon` empty) |
 | Dock labels | `dock.js` renders `entry.label` without `__()` | `boot_session` translates display `label`/`title` when `lang` is `fa` |
 | Private File download | `/private/files/` uses `File.is_downloadable` → attached document `read` | Excel exports stay unattached and a File `has_permission` hook refuses non-owners |
+| Excel private File creation | Frappe 16.60.2 `file_manager.save_file` writes a base file and `File.before_insert` writes a hash-suffixed file again, leaving an unregistered duplicate | Create the File through `frappe.get_doc({"doctype":"File", "file_name":..., "is_private":1, "content":...}).insert()` so `File.before_insert` performs the single write; verified on 16.60.2 by code inspection and artifact evidence. Retest on the 16.35 class bench before claiming it |
+| Excel export retention | `File.on_trash` schedules physical deletion after commit and keeps a blob shared by another File content hash | Cleanup deletes only the operation's verified File record and physical file after ownership, attachment, active-operation, active-download and path checks; shared blobs stay for retained Files |
 
 ## Required integration evidence for a release
 

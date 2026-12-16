@@ -52,6 +52,7 @@ Do not hide these entries with CSS or DOM edits.
 | Layer | Path | Role |
 |---|---|---|
 | Translation Manager | `persian_translation/` | Scan, edit, Excel, snapshots, ownership |
+| Excel export pipeline | `persian_translation/export_engine.py` | One-pass retrieval, translation resolution, filtering and sorting for export |
 | Public catalogue | `translations/fa.csv` | Frappe and ERPNext strings only |
 | Native UI labels | `locale/fa.po` | This app's own Desk labels |
 | Font Manager | `persian_translation/system_font/` | Upload and activate site fonts |
@@ -67,6 +68,10 @@ Do not hide these entries with CSS or DOM edits.
 - The standard home icon it installs
 
 It must not write operational exports, customer workbooks, uploaded font binaries, site settings, snapshots, database dumps, backups, secrets or private logs into git.
+
+## Excel export lifecycle
+
+The Excel export is a durable background operation. The stage lives in the operation's `detail` JSON (no schema migration): `queued` → `reading` → `resolving` → `building` → `saving` → `verifying` → `completed`, with `failed`/`cancelled` for terminal alternatives. A new export never deletes an earlier export. After a successful verified save, retention keeps the latest three available completed exports for that owner and removes older export Files with strict ownership, path, reference and active-download checks. See `docs/EXCEL_EXPORT.md` for the full contract.
 
 ## Frappe-native limits
 

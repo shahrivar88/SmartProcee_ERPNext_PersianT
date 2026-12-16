@@ -20,6 +20,14 @@ Focused navigation tests:
 bench --site <site-name> run-tests --module smartprocee_erpnext_persiant.persian_translation.tests.test_navigation
 ```
 
+Focused Excel export v1.2.3 tests:
+
+```bash
+bench --site <site-name> run-tests --module smartprocee_erpnext_persiant.persian_translation.tests.test_export_v123
+```
+
+The export tests include 30,000 and 100,000 synthetic rows in memory for workbook generation. Run them only on an owner-approved disposable test site. They are never run on an operational site.
+
 Tests inherit `frappe.tests.IntegrationTestCase`. They run in a transaction that rolls back.
 
 ## Catalogue release gate
