@@ -699,6 +699,27 @@ class TestProvenance(MarkerMixin, IntegrationTestCase):
 		self.assertEqual(audit.rows, len(read_catalogue(service.catalogue_path())))
 		self.assertEqual(audit.failures, [])
 
+	def test_historical_source_entries_are_versioned_and_owned(self):
+		from smartprocee_erpnext_persiant.persian_translation.provenance import (
+			CATALOGUE_OWNERS,
+			HISTORICAL_SOURCES,
+		)
+
+		self.assertTrue(HISTORICAL_SOURCES)
+		for (source, context), entry in HISTORICAL_SOURCES.items():
+			with self.subTest(source=source):
+				self.assertTrue(source)
+				self.assertEqual(context, "")
+				self.assertIn(entry.owner, CATALOGUE_OWNERS)
+				self.assertTrue(entry.path.endswith((".py", ".js")))
+				self.assertTrue(entry.introduced)
+				self.assertTrue(entry.removed)
+				self.assertTrue(entry.replacement)
+				self.assertTrue(entry.evidence.startswith("https://github.com/frappe/"))
+				evidence = OwnershipIndex.for_catalogue_owners().owner_of(source, context)
+				self.assertIsNotNone(evidence)
+				self.assertEqual(evidence.owner, entry.owner)
+
 	def test_publish_writes_only_core_owned_rows(self):
 		index = OwnershipIndex.for_catalogue_owners()
 		overrides = {CORE_KEY: f"{MARKER} مشتری", LOCAL_ONLY: "فقط محلی"}

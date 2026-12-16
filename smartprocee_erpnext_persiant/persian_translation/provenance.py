@@ -25,6 +25,75 @@ class Evidence:
 	path: str
 
 
+@dataclass(frozen=True)
+class HistoricalSource:
+	"""One exact source string that a catalogue owner shipped in older versions.
+
+	The installed package is always checked first. This record is a fallback
+	only for a string removed or reworded in a later supported release; it
+	documents the owner, source file, version span, replacement text and the
+	upstream commits that prove the history.
+	"""
+
+	owner: str
+	path: str
+	introduced: str
+	removed: str
+	replacement: str
+	evidence: str
+
+
+HISTORICAL_SOURCES = {
+	(
+		"<strong>Total qty</strong> of the rows (<strong>{0}</strong>) does not match the "
+		"<strong>Qty to Fetch</strong> (<strong>{1}</strong>). Qty of the item will be changed "
+		"to <strong>{0}</strong>. Are you sure want to proceed?",
+		"",
+	): HistoricalSource(
+		owner="erpnext",
+		path="erpnext/public/js/utils/serial_no_batch_selector.js",
+		introduced="v16.33.0 (commit 4f3ffd3820, 2026-08-13)",
+		removed="v16.60.0 (commit ba2f2d9c9b, 2026-11-12; present through v16.55.0)",
+		replacement=(
+			"<strong>Total qty</strong> of the rows (<strong>{0}</strong>) does not match the "
+			"<strong>Item Qty</strong> (<strong>{1}</strong>). Qty of the item will be changed "
+			"to <strong>{0}</strong>. Are you sure want to proceed?"
+		),
+		evidence="https://github.com/frappe/erpnext/commit/ba2f2d9c9bd389c2276df9dc2dad912a6522e940",
+	),
+	(
+		"Row #{0}: FG / Semi FG Item is required for the operation {1} as "
+		"'Track Semi Finished Goods' is enabled.",
+		"",
+	): HistoricalSource(
+		owner="erpnext",
+		path="erpnext/manufacturing/doctype/bom/bom.py",
+		introduced="v16.32.0 (commit 3497a6a6bf87, 2026-08-08)",
+		removed="v16.52.1 (commit 60593e117ace, 2026-10-19)",
+		replacement=(
+			"{0}: choose the Output Item, that is the item this step makes. "
+			"(also: {0}: this is the Last Step, so its Output Item must be {1}.)"
+		),
+		evidence="https://github.com/frappe/erpnext/commit/60593e117acede02385424f41d1230f84cac6060",
+	),
+	(
+		"Row #{0}: The operation {1} has 'Is Final Finished Good' checked, so its "
+		"FG / Semi FG Item must be {2}.",
+		"",
+	): HistoricalSource(
+		owner="erpnext",
+		path="erpnext/manufacturing/doctype/bom/bom.py",
+		introduced="v16.32.0 (commit 3497a6a6bf87, 2026-08-08)",
+		removed="v16.52.1 (commit 60593e117ace, 2026-10-19)",
+		replacement=(
+			"{0}: this is the Last Step, so its Output Item must be {1}. "
+			"(also: Tick Last Step on the step that makes {0}. Its Output Item must be {0}.)"
+		),
+		evidence="https://github.com/frappe/erpnext/commit/60593e117acede02385424f41d1230f84cac6060",
+	),
+}
+
+
 class OwnershipIndex:
 	"""Answers which catalogue owner, if any, ships a (source, context) identity."""
 
@@ -46,6 +115,17 @@ class OwnershipIndex:
 			self._from_messages("pot", source, context)
 			or self._from_literals(source, context)
 			or self._from_messages("po", source, context)
+			or self._from_history(source, context)
+		)
+
+	def _from_history(self, source: str, context: str) -> Evidence | None:
+		entry = HISTORICAL_SOURCES.get((source, context))
+		if entry is None or entry.owner not in CATALOGUE_OWNERS:
+			return None
+		return Evidence(
+			entry.owner,
+			"version_history",
+			f"{entry.path} ({entry.introduced} .. {entry.removed})",
 		)
 
 	def _from_messages(self, kind, source, context):
