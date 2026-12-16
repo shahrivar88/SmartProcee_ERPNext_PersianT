@@ -12,6 +12,7 @@ not to the person translating.
 
 import hashlib
 import re
+from datetime import datetime
 from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
@@ -26,6 +27,7 @@ OTHER_SHEET = "سایر"
 SHEET_TITLE_LIMIT = 31
 _INVALID_SHEET_CHARS = re.compile(r"[:\\/?*\[\]]")
 HEADER_SCAN_ROWS = 5
+FIXED_WORKBOOK_TIMESTAMP = datetime(2000, 1, 1)
 
 # Internal key -> the header text it is written with, then the headers an older
 # workbook may still carry.
@@ -88,6 +90,10 @@ def build_workbook(rows) -> bytes:
 		groups.setdefault(app, []).append(row)
 	order = sorted(groups, key=_sheet_order)
 	book = Workbook(write_only=True)
+	# Keep the package bytes deterministic across calls; openpyxl otherwise stamps
+	# the current second into docProps/core.xml.
+	book.properties.created = FIXED_WORKBOOK_TIMESTAMP
+	book.properties.modified = FIXED_WORKBOOK_TIMESTAMP
 	used_titles = set()
 	if not order:
 		_write_sheet(book.create_sheet(), OTHER_SHEET, [])
