@@ -401,6 +401,52 @@ class TestExportLifecycleV123(ExportCase):
 		self.assertFalse(result["detail"].get("file_record"))
 		self.assertTrue(operations.get_operation(first["name"])["file_available"])
 
+	def test_verification_failure_rolls_back_new_file_and_keeps_previous(self):
+		self._seed_one("A")
+		first = self.run_export(app=TEST_APP, search="LIFE A")
+		before_files = set(
+			frappe.get_all(
+				"File",
+				filters={"file_name": ["like", "persian-translations-PTOP-%"]},
+				pluck="name",
+				limit_page_length=0,
+			)
+		)
+		queued = operations.start_export(app=TEST_APP, search="LIFE A")
+		self.track_operation(queued["name"])
+		with patch.object(operations, "_verify_export_file", side_effect=RuntimeError("verify failed")):
+			with patch.object(operations, "_cleanup_expired_exports"):
+				operations.run_operation(queued["name"])
+		failed = operations.get_operation(queued["name"])
+		self.assertEqual(failed["status"], "Failed")
+		self.assertEqual(failed["stage"], "failed")
+		self.assertFalse(failed["file_url"])
+		self.assertFalse(failed["detail"].get("file_record"))
+		after_files = set(
+			frappe.get_all(
+				"File",
+				filters={"file_name": ["like", "persian-translations-PTOP-%"]},
+				pluck="name",
+				limit_page_length=0,
+			)
+		)
+		self.assertEqual(after_files, before_files)
+		root = Path(frappe.get_site_path("private", "files"))
+		self.assertEqual(list(root.glob(f"persian-translations-{queued['name']}*.xlsx")), [])
+		self.assertTrue(operations.get_operation(first["name"])["file_available"])
+
+	def test_shared_content_file_survives_deleting_one_export(self):
+		self._seed_one("A")
+		first = self.run_export(app=TEST_APP, search="LIFE A")
+		second = self.run_export(app=TEST_APP, search="LIFE A")
+		self.assertTrue(first["file_available"])
+		self.assertTrue(second["file_available"])
+		path = operations.export_file_path(second["file_url"])
+		self.assertTrue(path and path.is_file())
+		operations._delete_operation_files(first["name"])
+		self.assertTrue(operations.get_operation(second["name"])["file_available"])
+		self.assertTrue(path.is_file())
+
 	def test_file_persistence_failure_leaves_no_new_file(self):
 		self._seed_one("A")
 		first = self.run_export(app=TEST_APP, search="LIFE A")
