@@ -1446,8 +1446,18 @@ def _finish_failed(doc, exc) -> None:
 		detail = _detail(doc.detail)
 		detail["stage"] = "failed"
 		detail.pop("stage_progress", None)
+		detail.pop("file_record", None)
 		doc.detail = json.dumps(detail, ensure_ascii=False)
 	_finish(doc, "Failed", f"عملیات با خطا متوقف شد: {str(exc)[:400]}")
+
+
+def _finish_export_cancelled(doc, token: str | None = None) -> None:
+	"""Close an export the user cancelled, only while this worker still owns it."""
+	if token and not _still_owns(doc.name, token):
+		return
+	doc.reload()
+	_set_export_stage(doc, "cancelled", progress=None, file_record=None)
+	_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
 
 
 def _apply_export_stage(doc, stage: str, *, progress=None, **extra) -> None:
@@ -1482,8 +1492,21 @@ def _set_export_stage(doc, stage: str, *, progress=None, **extra) -> None:
 	frappe.db.commit()
 
 
-def _lease_matches(operation: str, token: str) -> bool:
-	return frappe.db.get_value(OPERATION, operation, "lease_token") == token
+def _fresh_export_state(operation: str):
+	"""Read lease/cancel in the current transaction with a locking current read.
+
+	Called after the new File is inserted but before the transaction commits. The
+	row lock keeps the lease and cancellation decision stable through file
+	verification and the final completion update, without committing the File
+	early.
+	"""
+	rows = frappe.db.sql(
+		"select lease_token, cancel_requested from `tabPersian Translation Operation` "
+		"where name=%(name)s for update",
+		{"name": operation},
+		as_dict=True,
+	)
+	return rows[0] if rows else None
 
 
 def _create_export_file(doc, content: bytes):
@@ -1508,8 +1531,10 @@ def _create_export_file(doc, content: bytes):
 	return file_doc
 
 
-def _verify_export_file(doc, file_doc, expected_size: int) -> None:
+def _verify_export_file(doc, file_doc, content: bytes) -> None:
 	"""Confirm the persisted File row and its physical workbook are complete."""
+	from frappe.core.doctype.file.utils import get_content_hash
+
 	if cint(file_doc.is_private) != 1:
 		frappe.throw("فایل خروجی باید خصوصی ذخیره شود.")
 	if file_doc.owner != doc.owner:
@@ -1525,15 +1550,17 @@ def _verify_export_file(doc, file_doc, expected_size: int) -> None:
 		actual_size = path.stat().st_size
 	except OSError:
 		frappe.throw("فایل خروجی پس از ذخیره قابل خواندن نیست.")
-	if actual_size != expected_size or cint(file_doc.file_size) != expected_size:
+	if actual_size != len(content) or cint(file_doc.file_size) != len(content):
 		frappe.throw("اندازهٔ فایل خروجی با محتوای ساخته‌شده برابر نیست.")
-	if file_doc.content_hash:
-		try:
-			digest = hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
-		except OSError:
-			frappe.throw("فایل خروجی پس از ذخیره قابل خواندن نیست.")
-		if digest != file_doc.content_hash:
-			frappe.throw("محتوای فایل خروجی پس از ذخیره تغییر کرده است.")
+	expected_hash = get_content_hash(content)
+	if file_doc.content_hash and file_doc.content_hash != expected_hash:
+		frappe.throw("اطلاعات فایل خروجی با محتوای ساخته‌شده برابر نیست.")
+	try:
+		disk_hash = get_content_hash(path.read_bytes())
+	except OSError:
+		frappe.throw("فایل خروجی پس از ذخیره قابل خواندن نیست.")
+	if disk_hash != expected_hash:
+		frappe.throw("محتوای فایل خروجی پس از ذخیره تغییر کرده است.")
 
 
 def _remove_new_export_file(file_doc, doc) -> None:
@@ -1564,11 +1591,14 @@ def _run_excel_export(doc, token: str) -> None:
 	class _ExportCancelled(Exception):
 		pass
 
+	class _ExportLeaseLost(Exception):
+		pass
+
 	def check_active():
 		if not _still_owns(doc.name, token):
-			frappe.throw("این خروجی دیگر متعلق به این کارگر نیست.")
+			raise _ExportLeaseLost()
 		if _cancel_requested(doc.name):
-			raise _ExportCancelled("خروجی اکسل متوقف شد.")
+			raise _ExportCancelled()
 
 	def on_stage(stage_name, info=None):
 		check_active()
@@ -1600,13 +1630,11 @@ def _run_excel_export(doc, token: str) -> None:
 			progress={"processed": cint(processed), "total": cint(total)},
 		)
 
-	if _cancel_requested(doc.name):
-		_apply_export_stage(doc, "cancelled", progress=None)
-		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-		return
-
-	filters = _detail(doc.detail).get("filters") or {}
 	try:
+		if _cancel_requested(doc.name):
+			raise _ExportCancelled()
+
+		filters = _detail(doc.detail).get("filters") or {}
 		rows = collect_rows(
 			filters.get("search") or None,
 			filters.get("app") or None,
@@ -1618,68 +1646,62 @@ def _run_excel_export(doc, token: str) -> None:
 			on_progress=on_progress,
 			check_active=check_active,
 		)
-	except _ExportCancelled:
-		_apply_export_stage(doc, "cancelled", progress=None)
-		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-		return
+		check_active()
+		total_rows = len(rows)
+		content = build_workbook(rows)
+		check_active()
+		_set_export_stage(doc, "saving", progress=None, resolved_rows=total_rows)
+		doc.reload()
+		file_doc = _create_export_file(doc, content)
 
-	check_active()
-	total_rows = len(rows)
-	content = build_workbook(rows)
-	check_active()
-	_set_export_stage(doc, "saving", progress=None, resolved_rows=total_rows)
-	file_doc = _create_export_file(doc, content)
+		# From here until `_finish`, the File row and the operation update belong to
+		# one transaction. The locking current read below keeps lease ownership and
+		# cancellation stable while the file is verified, without committing the
+		# File early: a failed verification rolls the insert back and lets
+		# File.on_rollback remove the new physical workbook.
+		state = _fresh_export_state(doc.name)
+		if not state or state.lease_token != token:
+			frappe.db.rollback()
+			return
+		if state.cancel_requested:
+			_remove_new_export_file(file_doc, doc)
+			_finish_export_cancelled(doc, token)
+			return
 
-	# From here until `_finish`, the File row and the operation update belong to
-	# one transaction. Do not commit in between: a failed verification rolls the
-	# File insert back and lets File.on_rollback remove the new physical workbook.
-	if not _lease_matches(doc.name, token):
-		frappe.db.rollback()
-		return
-	if _cancel_requested(doc.name):
-		_remove_new_export_file(file_doc, doc)
-		_set_export_stage(doc, "cancelled", progress=None)
-		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-		return
-
-	_apply_export_stage(
-		doc,
-		"verifying",
-		progress=None,
-		resolved_rows=total_rows,
-		file_record=file_doc.name,
-	)
-	_verify_export_file(doc, file_doc, len(content))
-
-	if not _lease_matches(doc.name, token):
-		frappe.db.rollback()
-		return
-	if _cancel_requested(doc.name):
-		_remove_new_export_file(file_doc, doc)
-		_set_export_stage(doc, "cancelled", progress=None)
-		_finish(doc, "Cancelled", "خروجی اکسل متوقف شد.")
-		return
-
-	doc.reload()
-	detail = _detail(doc.detail)
-	detail["stage"] = "completed"
-	detail.pop("stage_progress", None)
-	detail["resolved_rows"] = total_rows
-	detail["file_record"] = file_doc.name
-	doc.detail = json.dumps(detail, ensure_ascii=False)
-	doc.file_url = file_doc.file_url
-	doc.file_name = file_doc.file_name
-	doc.total_rows = total_rows
-	doc.planned = total_rows
-	doc.processed = total_rows
-	_finish(doc, "Completed", f"{total_rows} ردیف در فایل اکسل نوشته شد.")
-	try:
-		_cleanup_expired_exports(doc.owner, protect_name=doc.name)
-	except Exception:  # noqa: BLE001 - retention must not turn a completed export into a failure
-		frappe.log_error(
-			title=f"Persian export retention failed for {doc.name}",
-			message=frappe.get_traceback(),
+		_apply_export_stage(
+			doc,
+			"verifying",
+			progress=None,
+			resolved_rows=total_rows,
+			file_record=file_doc.name,
 		)
+		_verify_export_file(doc, file_doc, content)
+
+		detail = _detail(doc.detail)
+		detail["stage"] = "completed"
+		detail.pop("stage_progress", None)
+		detail["resolved_rows"] = total_rows
+		detail["file_record"] = file_doc.name
+		doc.detail = json.dumps(detail, ensure_ascii=False)
+		doc.file_url = file_doc.file_url
+		doc.file_name = file_doc.file_name
+		doc.total_rows = total_rows
+		doc.planned = total_rows
+		doc.processed = total_rows
+		_finish(doc, "Completed", f"{total_rows} ردیف در فایل اکسل نوشته شد.")
+		try:
+			_cleanup_expired_exports(doc.owner, protect_name=doc.name)
+		except Exception:  # noqa: BLE001 - retention must not turn a completed export into a failure
+			frappe.log_error(
+				title=f"Persian export retention failed for {doc.name}",
+				message=frappe.get_traceback(),
+			)
+	except _ExportLeaseLost:
+		frappe.db.rollback()
+		return
+	except _ExportCancelled:
+		_finish_export_cancelled(doc, token)
+		return
 
 
 def _cleanup_expired_exports(user: str, protect_name: str | None = None) -> None:
@@ -1816,8 +1838,10 @@ def _delete_operation_files(
 ) -> int:
 	"""Delete only the verified export Files belonging to one operation.
 
-	The operation record itself is historical and is never deleted. The File and
-	operation link metadata are cleared only after the File deletion succeeded.
+	Each File deletion is committed on its own so a failure in a later File
+	cannot silently commit a half-finished multi-file deletion. The operation
+	record itself is historical and is never deleted. The operation link metadata
+	is cleared only after every matching File record is gone.
 	"""
 	if not frappe.db.exists(OPERATION, name):
 		return 0
@@ -1832,22 +1856,28 @@ def _delete_operation_files(
 	if not records:
 		return 0
 	deleted = 0
-	for file_name in records:
+	errors = []
+	for file_name in sorted(records):
 		if not frappe.db.exists("File", file_name):
 			continue
 		file_doc = frappe.get_doc("File", file_name)
 		if not _safe_to_delete_export_file(doc, file_doc):
 			continue
-		frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
-		deleted += 1
-	if deleted:
-		frappe.db.commit()
-		if not _operation_file_records(doc):
-			frappe.db.set_value(
-				OPERATION,
-				name,
-				{"file_url": "", "file_name": ""},
-				update_modified=False,
-			)
+		try:
+			frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
 			frappe.db.commit()
+			deleted += 1
+		except Exception as exc:  # noqa: BLE001 - reported after the other Files are attempted
+			frappe.db.rollback()
+			errors.append(exc)
+	if deleted and not _operation_file_records(doc):
+		frappe.db.set_value(
+			OPERATION,
+			name,
+			{"file_url": "", "file_name": ""},
+			update_modified=False,
+		)
+		frappe.db.commit()
+	if errors:
+		raise errors[0]
 	return deleted

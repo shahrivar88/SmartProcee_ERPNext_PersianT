@@ -26,7 +26,7 @@ Focused Excel export v1.2.3 tests:
 bench --site <site-name> run-tests --module smartprocee_erpnext_persiant.persian_translation.tests.test_export_v123
 ```
 
-The export tests include 30,000 and 100,000 synthetic rows in memory for workbook generation. Run them only on an owner-approved disposable test site. They are never run on an operational site.
+The export tests include 30,000 and 100,000 synthetic rows in memory for workbook generation. Do not run them on an operational site. This module commits its marker fixtures (it is not rollback-only), creates tracked temporary operations/users, restores only markered rows, and deletes only operations it created; still run it only with explicit approval on the target test/pre environment and verify protected data fingerprints before and after.
 
 Tests inherit `frappe.tests.IntegrationTestCase`. They run in a transaction that rolls back.
 

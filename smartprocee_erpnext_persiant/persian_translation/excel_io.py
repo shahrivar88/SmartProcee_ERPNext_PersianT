@@ -346,17 +346,6 @@ def _append_text_row(sheet, values) -> None:
 	sheet.append(cells)
 
 
-def _force_text(sheet, row: int) -> None:
-	"""Keep every written cell a string.
-
-	A Persian value that happens to start with `=` must round-trip unchanged: as a
-	formula cell it would read back as an empty `data_only` value and the row would
-	be treated as "leave me alone".
-	"""
-	for position in range(1, len(COLUMNS) + 1):
-		sheet.cell(row, position).data_type = "s"
-
-
 def _cell_value(key: str, row) -> str:
 	if key == "status":
 		status = row.get("status") or ""

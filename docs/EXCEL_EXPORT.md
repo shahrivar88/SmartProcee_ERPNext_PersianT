@@ -35,7 +35,7 @@ Each stage is stored in the operation's `detail` JSON:
 
 The worker creates the workbook through the standard `File` document with `content`, `is_private=1` and an unattached record. This goes through Frappe's normal File validation and private-file ownership rules and writes one physical file. In Frappe 16.60.2 the older low-level `frappe.utils.file_manager.save_file()` path wrote a base file and then `File.before_insert()` wrote a second hash-suffixed file; this path avoids that duplicate.
 
-The worker verifies the File row, private URL inside `private/files`, owner, `.xlsx` suffix, size and content hash before marking the operation `Completed`. The File row and the completion update share one transaction.
+The worker verifies the File row, private URL inside `private/files`, owner, `.xlsx` suffix, size and content hash (using Frappe's `get_content_hash` helper) before marking the operation `Completed`. Lease ownership and cancellation are re-read with a locking current read after the File insert; verification, the completion update and the File row share one transaction so a failed verification rolls the File back and `File.on_rollback` removes the new physical workbook. The short `verifying` step is therefore transactional rather than separately pollable.
 
 ## Download
 

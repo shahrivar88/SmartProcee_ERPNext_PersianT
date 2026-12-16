@@ -18,16 +18,22 @@ from smartprocee_erpnext_persiant.persian_translation.tests.helpers import MARKE
 OPERATION = operations.OPERATION
 TEST_APP = "ptm_export_test_app"
 OTHER_APP = "ptm_export_test_other"
-RETENTION_USER = "ptm.export.retention@example.com"
 
 
 class ExportCase(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
-		self.existing_operations = set(frappe.get_all(OPERATION, pluck="name", limit_page_length=0))
+		self.tracked_operations = []
 		self.created_users = []
+		self._recover_patcher = patch.object(operations, "recover_abandoned", return_value=[])
+		self._recover_patcher.start()
+		self.addCleanup(self._recover_patcher.stop)
 		self.cleanup_marker_data()
 		self.addCleanup(self.cleanup_all)
+
+	def track_operation(self, name):
+		self.tracked_operations.append(name)
+		return name
 
 	def cleanup_marker_data(self):
 		for app in (TEST_APP, OTHER_APP):
@@ -54,11 +60,13 @@ class ExportCase(IntegrationTestCase):
 	def cleanup_all(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
-		for name in set(frappe.get_all(OPERATION, pluck="name", limit_page_length=0)) - self.existing_operations:
+		for name in self.tracked_operations:
+			if not frappe.db.exists(OPERATION, name):
+				continue
 			try:
 				operations._delete_operation_files(name)
 			except Exception:
-				pass
+				frappe.db.rollback()
 			if frappe.db.exists(OPERATION, name):
 				frappe.delete_doc(OPERATION, name, force=1, ignore_permissions=True)
 		self.cleanup_marker_data()
@@ -67,9 +75,8 @@ class ExportCase(IntegrationTestCase):
 				frappe.delete_doc("User", email, force=1, ignore_permissions=True)
 		frappe.db.commit()
 
-	def ensure_user(self, email):
-		if frappe.db.exists("User", email):
-			return
+	def create_user(self):
+		email = f"ptm.export.{frappe.generate_hash(length=8)}@example.com"
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
@@ -82,6 +89,7 @@ class ExportCase(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		user.add_roles("System Manager")
 		self.created_users.append(email)
+		return email
 
 	def add_source(self, app, source, context="", source_path=""):
 		return frappe.get_doc(
@@ -107,9 +115,14 @@ class ExportCase(IntegrationTestCase):
 		)
 		frappe.db.commit()
 
+	def _seed_one(self, suffix="A"):
+		self.add_source(TEST_APP, f"{MARKER} LIFE {suffix}", context="")
+		self.translate(f"{MARKER} LIFE {suffix}", f"زندگی {suffix}")
+		frappe.db.commit()
+
 	def run_export(self, *, cleanup=True, **filters):
 		queued = operations.start_export(**filters)
-		name = queued["name"]
+		name = self.track_operation(queued["name"])
 		if cleanup:
 			with patch.object(operations, "_cleanup_expired_exports"):
 				operations.run_operation(name)
@@ -201,10 +214,14 @@ class TestExportEngineCorrectness(ExportCase):
 		self.assertEqual(values[(f"{MARKER} Context Text", "Sales Invoice")], "فاکتور")
 		self.assertEqual(values[(f"{MARKER} Context Text", "")], "عمومی")
 		case_rows = export_engine.collect_rows(app=TEST_APP, search="Case Text")
-		self.assertEqual(len(case_rows), 2)
+		self.assertEqual(len(case_rows), 3)
 		self.assertEqual(
 			{row["source_text"] for row in case_rows},
 			{f"{MARKER} Case Text", f"{MARKER} case Text"},
+		)
+		self.assertEqual(
+			{row["context"] for row in case_rows if row["source_text"] == f"{MARKER} Case Text"},
+			{"", "Sales Invoice"},
 		)
 
 	def test_export_progress_is_bounded_and_ends(self):
@@ -295,11 +312,6 @@ class TestWorkbookV123(ExportCase):
 
 
 class TestExportLifecycleV123(ExportCase):
-	def _seed_one(self, suffix="A"):
-		self.add_source(TEST_APP, f"{MARKER} LIFE {suffix}", context="")
-		self.translate(f"{MARKER} LIFE {suffix}", f"زندگی {suffix}")
-		frappe.db.commit()
-
 	def test_successful_export_creates_one_private_file_and_download_works(self):
 		self._seed_one()
 		done = self.run_export(app=TEST_APP)
@@ -326,6 +338,7 @@ class TestExportLifecycleV123(ExportCase):
 		self.translate(f"{MARKER} LIFE B", "زندگی B")
 		first = self.run_export(app=TEST_APP, search="LIFE A")
 		queued = operations.start_export(app=TEST_APP, search="LIFE B")
+		self.track_operation(queued["name"])
 		self.assertEqual(queued["status"], "Queued")
 		first_again = operations.get_operation(first["name"])
 		self.assertEqual(first_again["status"], "Completed")
@@ -341,6 +354,7 @@ class TestExportLifecycleV123(ExportCase):
 		with patch("smartprocee_erpnext_persiant.persian_translation.excel_io.build_workbook", side_effect=RuntimeError("boom")):
 			with patch.object(operations, "_cleanup_expired_exports"):
 				queued = operations.start_export(app=TEST_APP, search="LIFE A")
+				self.track_operation(queued["name"])
 				operations.run_operation(queued["name"])
 		failed = operations.get_operation(queued["name"])
 		self.assertEqual(failed["status"], "Failed")
@@ -354,6 +368,7 @@ class TestExportLifecycleV123(ExportCase):
 		self._seed_one("A")
 		first = self.run_export(app=TEST_APP, search="LIFE A")
 		queued = operations.start_export(app=TEST_APP, search="LIFE A")
+		self.track_operation(queued["name"])
 		frappe.db.set_value(OPERATION, queued["name"], "cancel_requested", 1, update_modified=False)
 		frappe.db.commit()
 		with patch.object(operations, "_cleanup_expired_exports"):
@@ -364,6 +379,27 @@ class TestExportLifecycleV123(ExportCase):
 		previous = operations.get_operation(first["name"])
 		self.assertTrue(previous["file_available"])
 		self.assertTrue(Path(operations.export_file_path(previous["file_url"])).is_file())
+
+	def test_cancellation_during_workbook_build_finishes_cancelled(self):
+		self._seed_one("A")
+		first = self.run_export(app=TEST_APP, search="LIFE A")
+		queued = operations.start_export(app=TEST_APP, search="LIFE A")
+		self.track_operation(queued["name"])
+
+		def cancel_now(rows):
+			frappe.db.set_value(OPERATION, queued["name"], "cancel_requested", 1, update_modified=False)
+			frappe.db.commit()
+			return b"PK"
+
+		with patch("smartprocee_erpnext_persiant.persian_translation.excel_io.build_workbook", side_effect=cancel_now):
+			with patch.object(operations, "_cleanup_expired_exports"):
+				operations.run_operation(queued["name"])
+		result = operations.get_operation(queued["name"])
+		self.assertEqual(result["status"], "Cancelled")
+		self.assertEqual(result["stage"], "cancelled")
+		self.assertFalse(result["file_url"])
+		self.assertFalse(result["detail"].get("file_record"))
+		self.assertTrue(operations.get_operation(first["name"])["file_available"])
 
 	def test_file_persistence_failure_leaves_no_new_file(self):
 		self._seed_one("A")
@@ -379,6 +415,7 @@ class TestExportLifecycleV123(ExportCase):
 		with patch.object(operations, "_create_export_file", side_effect=RuntimeError("disk full")):
 			with patch.object(operations, "_cleanup_expired_exports"):
 				queued = operations.start_export(app=TEST_APP, search="LIFE A")
+				self.track_operation(queued["name"])
 				operations.run_operation(queued["name"])
 		failed = operations.get_operation(queued["name"])
 		self.assertEqual(failed["status"], "Failed")
@@ -395,8 +432,8 @@ class TestExportLifecycleV123(ExportCase):
 		self.assertTrue(operations.get_operation(first["name"])["file_available"])
 
 	def test_retention_keeps_latest_three_and_preserves_operation_history(self):
-		self.ensure_user(RETENTION_USER)
-		frappe.set_user(RETENTION_USER)
+		user = self.create_user()
+		frappe.set_user(user)
 		try:
 			names = []
 			for index in range(4):
@@ -422,21 +459,22 @@ class TestExportLifecycleV123(ExportCase):
 			frappe.set_user("Administrator")
 
 	def test_retention_is_isolated_per_user(self):
-		self.ensure_user(RETENTION_USER)
+		user = self.create_user()
 		self._seed_one("ADMIN")
 		admin_export = self.run_export(app=TEST_APP, search="LIFE ADMIN")
-		frappe.set_user(RETENTION_USER)
+		self.assertTrue(admin_export["file_available"])
+		frappe.set_user(user)
 		try:
 			for index in range(4):
 				self.add_source(TEST_APP, f"{MARKER} ISO {index}", context="")
 				self.translate(f"{MARKER} ISO {index}", f"جداسازی {index}")
 				frappe.db.commit()
 				self.run_export(cleanup=False, app=TEST_APP, search=f"ISO {index}")
-			admin_state = operations.get_operation(admin_export["name"])
-			self.assertTrue(admin_state["file_available"])
-			self.assertTrue(Path(operations.export_file_path(admin_state["file_url"])).is_file())
 		finally:
 			frappe.set_user("Administrator")
+		admin_state = operations.get_operation(admin_export["name"])
+		self.assertTrue(admin_state["file_available"])
+		self.assertTrue(Path(operations.export_file_path(admin_state["file_url"])).is_file())
 
 	def test_profile_stage_and_cleanup_failure_are_reported_not_hidden(self):
 		self._seed_one("A")
@@ -444,8 +482,8 @@ class TestExportLifecycleV123(ExportCase):
 		op_doc = frappe.get_doc(OPERATION, done["name"])
 		file_name = operations._operation_file_records(op_doc).pop()
 		with patch("frappe.delete_doc", side_effect=RuntimeError("locked")):
-			deleted = operations._delete_operation_files(done["name"])
-		self.assertEqual(deleted, 0)
+			with self.assertRaises(RuntimeError):
+				operations._delete_operation_files(done["name"])
 		still = operations.get_operation(done["name"])
 		self.assertEqual(still["file_url"], done["file_url"])
 		self.assertTrue(still["file_available"])
@@ -474,8 +512,7 @@ class TestExportSecurityV123(ExportCase):
 	def test_other_system_manager_history_hides_another_users_exports(self):
 		self._seed_one("A")
 		done = self.run_export(app=TEST_APP)
-		other = "ptm.export.history@example.com"
-		self.ensure_user(other)
+		other = self.create_user()
 		frappe.set_user(other)
 		try:
 			history = operations.list_operations(limit=20, kind="excel_export")
@@ -495,20 +532,20 @@ class TestExportSecurityV123(ExportCase):
 		file_name = operations._operation_file_records(op_doc).pop()
 		file_doc = frappe.get_doc("File", file_name)
 		note = frappe.get_doc({"doctype": "ToDo", "description": f"{MARKER} attachment owner"}).insert()
+		self.addCleanup(
+			lambda: (
+				frappe.set_user("Administrator"),
+				frappe.db.exists("File", file_name)
+				and frappe.delete_doc("File", file_name, force=1, ignore_permissions=True),
+				frappe.db.exists("ToDo", note.name)
+				and frappe.delete_doc("ToDo", note.name, force=1, ignore_permissions=True),
+				frappe.db.commit(),
+			)
+		)
 		file_doc.attached_to_doctype = "ToDo"
 		file_doc.attached_to_name = note.name
 		file_doc.save(ignore_permissions=True)
 		frappe.db.commit()
-
-		def cleanup_attached():
-			frappe.set_user("Administrator")
-			if frappe.db.exists("File", file_name):
-				frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
-			if frappe.db.exists("ToDo", note.name):
-				frappe.delete_doc("ToDo", note.name, force=1, ignore_permissions=True)
-			frappe.db.commit()
-
-		self.addCleanup(cleanup_attached)
 		self.assertEqual(operations._delete_operation_files(done["name"]), 0)
 		self.assertTrue(frappe.db.exists("File", file_name))
 

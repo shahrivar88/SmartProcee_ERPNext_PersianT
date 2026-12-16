@@ -824,10 +824,10 @@ class PersianTranslationManager {
 		}
 		const auto_download = Boolean(options.auto_download && is_running(operation.status || "Queued"));
 		const finish = (finished, run) => {
-			on_finish(finished, run);
 			if (auto_download && finished.kind === "excel_export") {
 				this.maybe_auto_download_export(finished);
 			}
+			on_finish(finished, run);
 		};
 		return new PersianTranslationRun(this, title, operation.name, { on_finish: finish }).show();
 	}
@@ -886,9 +886,9 @@ class PersianTranslationManager {
 		if (export_auto_downloaded(operation.name)) {
 			return false;
 		}
-		mark_export_auto_downloaded(operation.name);
 		const started = open_download(this.method, "download_export", { name: operation.name });
 		if (started) {
+			mark_export_auto_downloaded(operation.name);
 			frappe.show_alert({
 				message: "درخواست دانلود فایل اکسل ارسال شد.",
 				indicator: "blue",
