@@ -15,6 +15,7 @@ import re
 from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
 
 from smartprocee_erpnext_persiant.persian_translation.technical import technical_reason
@@ -73,19 +74,25 @@ STATUS_LABELS = {
 
 
 def build_workbook(rows) -> bytes:
-	"""One worksheet per app; the App column, not the sheet title, identifies the app."""
+	"""One worksheet per app; the App column, not the sheet title, identifies the app.
+
+	Write-only mode keeps the workbook from retaining every cell object in memory
+	until save. The serialized workbook is identical in content and layout to the
+	regular mode: same sheets, headers, widths, frozen header, row order and text
+	cells. ``WriteOnlyWorksheet`` serializes sheet properties when the first row
+	of that sheet is appended, so widths and the freeze pane are set first.
+	"""
 	groups = {}
 	for row in rows:
 		app = (row.get("app") or "").strip() or OTHER_SHEET
 		groups.setdefault(app, []).append(row)
 	order = sorted(groups, key=_sheet_order)
-	book = Workbook()
+	book = Workbook(write_only=True)
 	used_titles = set()
 	if not order:
-		_write_sheet(book.active, OTHER_SHEET, [])
-	for index, app in enumerate(order):
-		sheet = book.active if index == 0 else book.create_sheet()
-		_write_sheet(sheet, _unique_sheet_title(app, used_titles), groups[app])
+		_write_sheet(book.create_sheet(), OTHER_SHEET, [])
+	for app in order:
+		_write_sheet(book.create_sheet(), _unique_sheet_title(app, used_titles), groups[app])
 	payload = BytesIO()
 	book.save(payload)
 	return payload.getvalue()
@@ -315,13 +322,28 @@ def _error_cell(key: str, error) -> str:
 
 def _write_sheet(sheet, title: str, rows) -> None:
 	sheet.title = title
-	sheet.append(list(HEADERS))
 	for position, width in enumerate(WIDTHS, start=1):
 		sheet.column_dimensions[get_column_letter(position)].width = width
-	for row in rows:
-		sheet.append([_cell_value(key, row) for key, _aliases in COLUMNS])
-		_force_text(sheet, sheet.max_row)
 	sheet.freeze_panes = "A2"
+	_append_text_row(sheet, list(HEADERS))
+	for row in rows:
+		_append_text_row(sheet, [_cell_value(key, row) for key, _aliases in COLUMNS])
+
+
+def _append_text_row(sheet, values) -> None:
+	"""Append one row with every cell explicitly stored as text.
+
+	A string that starts with ``=`` must round-trip as a string, not as a live
+	formula. ``WriteOnlyCell.data_type = "s"`` gives both the normal and the
+	write-only worksheet that guarantee.
+	"""
+	cells = []
+	for value in values:
+		text = value if isinstance(value, str) else ("" if value is None else str(value))
+		cell = WriteOnlyCell(sheet, value=text)
+		cell.data_type = "s"
+		cells.append(cell)
+	sheet.append(cells)
 
 
 def _force_text(sheet, row: int) -> None:
