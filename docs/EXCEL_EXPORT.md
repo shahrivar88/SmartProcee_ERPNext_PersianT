@@ -57,9 +57,33 @@ Rollback: revert the app checkout/image to tag `v1.2.2` / commit `b086891`, clea
 
 ## Benchmark status
 
-- Baseline (diagnostic evidence, operational environment): 29,973 rows, 17 worksheets, 3,756,096 bytes, about 399 seconds, old export repeatedly called the grid retrieval path.
-- v1.2.3 end-to-end timing, query/commit counts and 100,000-row benchmark require an owner-approved disposable site. No disposable site exists on this bench, and synthetic tests were deliberately not run on the operational site. Measure with `bench --site <disposable-site> run-tests --module smartprocee_erpnext_persiant.persian_translation.tests.test_export_v123` and record query counts, commits, peak memory, workbook build time, file save time, worksheet count, row count and semantic content comparison.
-- The 30-second target is an engineering objective and is not claimed as verified until that isolated benchmark is run.
+Measured on the existing PRE environment (`erp.local`, Frappe 16.60.2, ERPNext 16.60.0) with the real 29,973-record dataset. The old implementation baseline from the diagnostic run was about 399 seconds for the same 29,973 records.
+
+| Measurement | Result |
+| --- | --- |
+| Full export worker duration (PTOP-00085) | 25.328 s (started_at → finished_at) |
+| Browser full export click → Completed | 28.975 s |
+| Browser full export click → automatic download | 28.829 s |
+| Full export output | 17 worksheets, 29,973 rows, 3,755,717 bytes |
+| Instrumented in-process export (PTOP-00086) | 23.765 s worker / 23.826 s measured |
+| Database statements / commits (instrumented, includes setup and verification) | 167 SQL statements, 31 commits |
+| Workbook build / file create / file verify | 18.088 s / 0.091 s / 0.031 s |
+| Peak RSS (instrumented process, Frappe baseline 120.2 MiB) | 187.6 MiB |
+| Filtered export 152 rows (`smartprocee_erpnext_persiant`, translation desc) | 2.133 s |
+| Filtered export 996 rows (`erpnext`, search Invoice, translated, source_text desc) | 4.019 s |
+| 30,000-row synthetic workbook in memory | 16.914 s build, 18.398 s read, 1,271,565 bytes, 96.5 MiB peak RSS |
+| 100,000-row synthetic workbook in memory | 55.279 s build, 60.565 s read, 4,216,577 bytes, 202.0 MiB peak RSS |
+
+Speed-up from the 399-second baseline to the measured 25.328-second worker duration is about 93.7% (browser-to-download 28.829 s is about 92.8% faster). The 30-second target for approximately 30,000 records is met on PRE. The in-memory 100,000-row workbook benchmark completed without importing 100,000 rows into the operational database.
+
+### Content equivalence on PRE
+
+- The downloaded full workbook matches the unchanged grid retrieval path (`service.get_rows` paged 100 at a time) for all 29,973 rows: 0 missing rows, 0 extra rows, 0 field differences.
+- Compared with the preserved v1.2.2 export `PTOP-00026`: same 17 sheets, same headers, same 29,973 identities/source text/context/order; only 13 translation-value cells differ, all in the translation columns (values changed by the post-PTOP-00026 import operation), not source/identity/order.
+- All four browser downloads of `PTOP-00085` (automatic, manual download again, history latest, and after page refresh) had identical size and SHA-256.
+- Transient polling test: 2 aborted `operation_status` requests followed by 15 successful responses still reached Completed and auto-downloaded in 27.464 s.
+- Refresh recovery test: page was refreshed while `PTOP-00091` was running; export history showed the running operation, reconnect auto-downloaded when it finished.
+- Retention test: after 4+ test exports for a dedicated user the oldest export File was removed while the latest three stayed available; `PTOP-00026` and old pre-existing orphan files were untouched. Active-download marker test kept an export through cleanup while marked and removed it after the marker was cleared.
 
 ## Known limitations
 

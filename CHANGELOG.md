@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file.
 - Export files are created through the Frappe `File` document with `content`, producing one registered private File and one physical workbook. This removes the duplicate base file left by the low-level `file_manager.save_file` path in Frappe 16.60.2 while keeping File validations and private-file ownership.
 - Export stages are persisted in the operation `detail` JSON: `queued`, `reading`, `resolving`, `building`, `saving`, `verifying`, `completed`. The running UI uses an indeterminate bar and separate stage counters; 100% is shown only after completion and file availability.
 - Polling has request overlap protection, one timer, bounded retry with exponential backoff for transient failures, manual retry after hard errors, and clear Persian messages when a completed export's file is no longer available.
+- Export lease ownership and cancellation are re-read with a locking current read after File insertion; verification/completion share one transaction, failed verification rolls the new File back, cancellation closes as `Cancelled` with no stale File reference, and cleanup commits each File deletion independently without clearing operation metadata on failure.
 
 ### Excel export performance
 
@@ -24,10 +25,12 @@ All notable changes to this project are documented in this file.
 - Added `docs/EXCEL_EXPORT.md` with lifecycle, retention, download, migration, rollback, benchmark status and limitations.
 - Added regression coverage for export retrieval semantics, workbook features and large synthetic workbooks, retention, failure/cancellation, missing-file handling, path traversal, ownership and frontend contracts.
 
-### Benchmark status
+### Benchmark status (PRE validation)
 
-- Baseline measured in the diagnostic run: 29,973 records in about 399 seconds on the operational environment (read-only diagnostic evidence).
-- The new implementation's end-to-end benchmark and 100,000-record test require an owner-approved disposable test site. They were not run on the operational site. See `docs/EXCEL_EXPORT.md` for the blocker and the benchmark procedure.
+- Baseline measured in the diagnostic run: 29,973 records in about 399 seconds.
+- v1.2.3 measured on PRE with the real 29,973-record dataset: worker duration 25.328 s, browser click-to-completed 28.975 s, 17 worksheets, 3,755,717 bytes, 167 SQL statements and 31 commits in the instrumented run, 187.6 MiB peak RSS.
+- 30,000-row in-memory synthetic workbook: 16.914 s build / 18.398 s read, 96.5 MiB peak RSS. 100,000-row in-memory synthetic workbook: 55.279 s build / 60.565 s read, 202.0 MiB peak RSS.
+- Content equivalence against the unchanged grid path: 29,973 rows, 0 missing, 0 extra, 0 field differences. See `docs/EXCEL_EXPORT.md` for details.
 
 ## [1.2.2]
 
