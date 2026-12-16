@@ -51,7 +51,7 @@ Supported range remains Frappe/ERPNext `>=16.0.0,<17.0.0`.
 Three existing `release_check` failures were caused by ERPNext upstream history:
 - Batch-selector message with `Qty to Fetch` existed in ERPNext v16.33.0–v16.55.0 and was reworded to `Item Qty` in v16.60.0 (commit `ba2f2d9c9b`).
 - Two semi-finished/final-finished goods messages existed in v16.32.0–v16.51.1 and were replaced in v16.52.1 (commit `60593e117ace`).
-- `docs/EXCEL_EXPORT.md` and `provenance.py` document the exact owner, file path, version span, replacement text and upstream commit evidence. `fa.csv` was not modified; `release_check` passes.
+- `provenance.py` records the exact owner, file path, version span, replacement text and upstream commit evidence; `docs/FRAPPE_COMPATIBILITY.md` summarizes the compatibility rule. `fa.csv` was not modified; `release_check` passes.
 
 ## Migration status
 
