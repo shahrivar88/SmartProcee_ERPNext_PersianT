@@ -43,6 +43,8 @@ The worker verifies the File row, private URL inside `private/files`, owner, `.x
 
 File deletion checks the operation kind, owner, File ownership, private flag, exact file ownership match, unattached status (or attachment to the same operation), no active operation referencing the same URL, no active download marker, and the resolved path inside `private/files`.
 
+Download reading and retention deletion serialize on a per-operation Redis lock keyed by the operation name. The lock has a 30-second expiry, waits at most 10 seconds, and is released as soon as the workbook bytes are read or deletion finishes; it is never held during the HTTP response transfer. The short-lived active-download marker remains as a defensive check in both paths.
+
 ## Retention
 
 After a new export is persisted, verified and marked `Completed`, retention keeps the latest three completed exports with an available private file for that owner. Other available completed exports are expired: their verified File records and physical files are deleted and only then are their operation `file_url`/`file_name` links cleared. Operation history is never deleted. Failed, cancelled and running exports never trigger cleanup and never invalidate earlier exports. Retention is isolated by operation owner; Administrator visibility follows the existing rules.
@@ -51,9 +53,9 @@ Existing orphan files from versions before 1.2.3 are not touched by the new clea
 
 ## Migration and rollback
 
-No DocType schema migration is required. Stages and the File record id are stored in the existing operation `detail` JSON. `bench migrate` is still the standard deploy step for app metadata/assets.
+No DocType schema migration is required. Stages and the File record id are stored in the existing operation `detail` JSON. `bench migrate` is still the standard deploy step for app metadata/assets. On PRE, `bench migrate` completed with exit code 0 after Helpdesk's `after_migrate` NLTK corpus download (`averaged_perceptron_tagger_eng`, `punkt_tab`, `brown`) finished; the download was network-throttled, not a migration deadlock.
 
-Rollback: revert the app checkout/image to tag `v1.2.2` / commit `b086891`, clear cache and restart web and worker processes. Existing operation and File records remain readable by v1.2.2. Old exports created by v1.2.2 keep their old orphan base files; do not delete them without separate approval.
+Rollback: revert the app checkout/image to tag `v1.2.2` / commit `b086891`, clear cache and restart web and worker processes. Existing operation and File records remain readable by v1.2.2. Old exports created by v1.2.2 keep their old orphan base files; do not delete them without separate approval. For a deployment derived from the current running PRE image, preserve the previous image tag/digest and override ordering; do not rebuild from stale host `custom_apps` because the host accounting source is 0.9.0 while the running image carries 1.0.2.
 
 ## Benchmark status
 
@@ -85,9 +87,18 @@ Speed-up from the 399-second baseline to the measured 25.328-second worker durat
 - Refresh recovery test: page was refreshed while `PTOP-00091` was running; export history showed the running operation, reconnect auto-downloaded when it finished.
 - Retention test: after 4+ test exports for a dedicated user the oldest export File was removed while the latest three stayed available; `PTOP-00026` and old pre-existing orphan files were untouched. Active-download marker test kept an export through cleanup while marked and removed it after the marker was cleared.
 
+### Concurrency validation on PRE
+
+- 10 simultaneous HTTP downloads of the same completed export: all 10 returned status 200 with valid XLSX bytes and the same SHA-256; maximum duration 0.829 s.
+- External per-operation lock held: a real HTTP download blocked until release and then returned 200 with valid matching bytes; retention cleanup also waited and resolved cleanly. The oldest export expired and a newly completed export remained available.
+- Natural race: 36 hammered HTTP requests issued while retention cleanup ran; all returned 200 with valid payloads, 0 server errors and 0 invalid payloads.
+- Active-download marker TTL was confirmed to expire (`true` before expiry, `false` after 2 s).
+- Workbook bytes are deterministic across calls after fixing the openpyxl `docProps/core.xml` modified timestamp; repeated `build_workbook([])` calls returned identical bytes.
+
 ## Known limitations
 
 - Automatic browser download depends on browser policy for downloads triggered after an asynchronous poll; the manual button and history actions are always available and the UI does not claim completion of a download when the browser blocks it.
-- Active download protection is a short-lived cache marker set by `download_export`; it is best-effort detection for concurrent retention cleanup.
+- Active download protection combines a short-lived cache marker with the per-operation Redis lock; lock waiting is bounded to 10 seconds and the marker remains a defensive check.
 - Existing v1.2.2 orphan files (`persian-translations-PTOP-*.xlsx` base files) are left untouched pending explicit approval.
 - Large-scale browser download and 100,000-record integration tests are not verified on this environment because no disposable site is available.
+- The Helpdesk NLTK corpus lives in the backend container writable layer; a fresh container recreation will require downloading it again while outbound access is slow.

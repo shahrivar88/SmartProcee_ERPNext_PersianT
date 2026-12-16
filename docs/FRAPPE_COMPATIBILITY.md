@@ -17,6 +17,7 @@ Do not treat a later v16 release as supported until this matrix records a real r
 |---|---|---|---|---|
 | Docker development bench | 16.35.0 | 16.35.0 | 1.85.1 when installed | Source and automated tests through 1.2.2 |
 | Frappe 16.53 evaluation bench | 16.53.0 | 16.52.1 | 1.89.1 | Browser-checked for 1.2.1 navigation and CRM RTL. 1.2.2 dock hide is verified on this class of bench |
+| PRE validation bench | 16.60.2 | 16.60.0 | 16.3.0 | v1.2.3 export, download, retention, lock concurrency, provenance, migration and health validated on PRE |
 | Earlier 16.52 evaluation | 16.52.0 | 16.51.1 | unknown | Superseded as the evaluation target |
 | Frappe Cloud | — | — | — | `NOT VERIFIED` |
 | Website / portal outside Desk | — | — | — | `NOT VERIFIED` |
@@ -56,6 +57,9 @@ This is an application schema assumption. Do not add `app` to those core tables.
 | Private File download | `/private/files/` uses `File.is_downloadable` → attached document `read` | Excel exports stay unattached and a File `has_permission` hook refuses non-owners |
 | Excel private File creation | Frappe 16.60.2 `file_manager.save_file` writes a base file and `File.before_insert` writes a hash-suffixed file again, leaving an unregistered duplicate | Create the File through `frappe.get_doc({"doctype":"File", "file_name":..., "is_private":1, "content":...}).insert()` so `File.before_insert` performs the single write; verified on 16.60.2 by code inspection and artifact evidence. Retest on the 16.35 class bench before claiming it |
 | Excel export retention | `File.on_trash` schedules physical deletion after commit and keeps a blob shared by another File content hash | Cleanup deletes only the operation's verified File record and physical file after ownership, attachment, active-operation, active-download and path checks; shared blobs stay for retained Files |
+| Historical catalogue provenance | ERPNext 16.32.0–16.51.1 had BOM validation messages removed in 16.52.1 (commit `60593e117ace`); ERPNext 16.33.0–16.55.0 had a batch-selector message reworded in 16.60.0 (commit `ba2f2d9c9b`) | `provenance.HISTORICAL_SOURCES` records the exact historical source, owner, file, version span, replacement text and upstream commit evidence; installed package evidence is checked first and unrelated failures are not suppressed |
+| Workbook byte determinism | openpyxl `save_workbook` stamps `docProps/core.xml` with the current second | `build_workbook` uses `ExcelWriter` directly with a fixed timestamp so identical inputs produce identical bytes |
+| Export download/cleanup race | Retention cleanup and HTTP download could interleave between marker check and file read | Per-operation Redis lock around file read/deletion (no global lock, no lock held across response transfer), with the short-lived active-download marker retained as defense |
 
 ## Required integration evidence for a release
 
