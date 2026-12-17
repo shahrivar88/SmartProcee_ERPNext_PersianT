@@ -76,6 +76,11 @@ def font_family_rules(scope: str | None = None, stack: str = "var(--font-stack)"
 	return "\n\n".join(rules)
 
 
+def family_faces_and_stack(family: str, faces: list[dict]) -> tuple[str, str]:
+	"""Return the @font-face blocks and font stack for one registered family."""
+	return _faces_and_stack(family, faces)
+
+
 def render_family_css(family: str, faces: list[dict]) -> str:
 	"""Build the Desk stylesheet, scoped to the Persian language root."""
 	faces_css, stack = _faces_and_stack(family, faces)

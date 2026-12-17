@@ -42,6 +42,7 @@ class PersianSystemFontManager {
 		this.render_upload();
 		this.$status = $('<div class="psf-status"></div>').appendTo(this.$body);
 		this.$families = $('<div class="psf-families"></div>').appendTo(this.$body);
+		this.$typography = $('<div class="psf-typography-container"></div>').appendTo(this.$body);
 		this.load();
 	}
 
@@ -117,6 +118,191 @@ class PersianSystemFontManager {
 		);
 		this.$families.empty();
 		families.forEach((family) => this.render_family(family, data.custom_active));
+		this.render_typography(data.typography || {}, families);
+	}
+
+	render_typography(data, manager_families) {
+		const groups = data.groups || [];
+		const families = data.families || [];
+		const settings = data.settings || {};
+		const weights = data.weights || Object.keys(PSF_WEIGHTS).map(Number);
+		this._typography = { groups, families, settings, weights, size_min: data.size_min || 8, size_max: data.size_max || 32 };
+		this._typography_manager_families = {};
+		(manager_families || []).forEach((family) => {
+			this._typography_manager_families[family.name] = family;
+		});
+		this._typography_families = {};
+		families.forEach((family) => {
+			this._typography_families[family.name] = family;
+		});
+		if (!groups.length) {
+			this.$typography.empty();
+			return;
+		}
+		const min_size = data.size_min || 8;
+		const max_size = data.size_max || 32;
+		const sizes = Array.from({ length: Math.max(0, max_size - min_size + 1) }, (_, i) => min_size + i);
+		const rows = groups
+			.map((group) => {
+				const entry = settings[group.key] || {};
+				const family = entry.font_family || "";
+				const size = entry.font_size || "";
+				const weight = entry.font_weight || "";
+				const family_options = families
+					.map(
+						(item) =>
+							`<option value="${psf_esc(item.name)}" ${String(item.name) === String(family) ? "selected" : ""}>${psf_esc(item.family_name)}${item.is_active ? " (فعال)" : ""}</option>`
+					)
+					.join("");
+				const family_select = `<select class="form-control input-xs" data-field="font_family">
+					<option value="" ${family ? "" : "selected"}>پیش‌فرض (ارث‌بری)</option>${family_options}
+				</select>`;
+				const size_options = sizes
+					.map(
+						(value) =>
+							`<option value="${psf_esc(value)}" ${String(value) === String(size) ? "selected" : ""}>${psf_esc(value)} px</option>`
+					)
+					.join("");
+				const size_select = `<select class="form-control input-xs" data-field="font_size">
+					<option value="" ${size ? "" : "selected"}>پیش‌فرض (ارث‌بری)</option>${size_options}
+				</select>`;
+				const weight_options = this.typography_weight_options(family, weight);
+				return `<tr data-group="${psf_esc(group.key)}">
+					<td>${psf_esc(group.label)}</td>
+					<td>${family_select}</td>
+					<td>${size_select}</td>
+					<td><select class="form-control input-xs" data-field="font_weight">${weight_options}</select></td>
+					<td><span class="psf-typography-preview" dir="rtl">${psf_esc(group.sample || "نمونه متن")}</span></td>
+					<td><button type="button" class="btn btn-default btn-xs psf-typography-row-reset">بازنشانی</button></td>
+				</tr>`;
+			})
+			.join("");
+		this.$typography.html(`<div class="psf-card psf-typography-card">
+			<h5>تنظیمات تایپوگرافی</h5>
+			<p class="text-muted small">
+				هر گروه را می‌توانید جدا تنظیم کنید. مقدار «پیش‌فرض (ارث‌بری)» ظاهر فعلی را حفظ می‌کند.
+				اندازه فونت بین ${psf_esc(data.size_min || 8)} تا ${psf_esc(data.size_max || 32)} پیکسل است.
+			</p>
+			<div class="psf-table-wrap"><table class="table table-bordered table-sm psf-table psf-typography-table">
+				<thead><tr>
+					<th>عنصر رابط</th><th>خانواده فونت</th><th>اندازه فونت (px)</th>
+					<th>وزن فونت</th><th>پیش‌نمایش</th><th>بازنشانی</th>
+				</tr></thead>
+				<tbody>${rows}</tbody>
+			</table></div>
+			<div class="psf-actions">
+				<button type="button" class="btn btn-primary btn-sm psf-typography-save">ذخیره تنظیمات</button>
+				<button type="button" class="btn btn-default btn-sm psf-typography-reset-all">بازنشانی همه به پیش‌فرض</button>
+			</div>
+		</div>`);
+		const $table = this.$typography.find(".psf-typography-table");
+		$table.on("change input", "[data-field]", (event) => {
+			const $row = $(event.target).closest("tr");
+			if ($(event.target).data("field") === "font_family") {
+				this.update_typography_weight_options($row);
+			}
+			this.update_typography_preview($row);
+		});
+		$table.on("click", ".psf-typography-row-reset", (event) => {
+			const $row = $(event.target).closest("tr");
+			$row.find('[data-field="font_family"]').val("");
+			$row.find('[data-field="font_size"]').val("");
+			this.update_typography_weight_options($row);
+			$row.find('[data-field="font_weight"]').val("");
+			this.update_typography_preview($row);
+			this.save_typography();
+		});
+		this.$typography.find(".psf-typography-save").on("click", () => this.save_typography());
+		this.$typography.find(".psf-typography-reset-all").on("click", () => this.reset_typography_all());
+		$table.find("tbody tr").each((_, row) => this.update_typography_preview($(row)));
+	}
+
+	typography_weight_options(family, current_weight) {
+		const data = this._typography || {};
+		const weights = family && this._typography_families[family]
+			? this._typography_families[family].weights || []
+			: data.weights || [];
+		const current = String(current_weight == null ? "" : current_weight);
+		return (
+			'<option value="">پیش‌فرض (ارث‌بری)</option>' +
+			weights
+				.map(
+					(weight) =>
+						`<option value="${psf_esc(weight)}" ${String(weight) === current ? "selected" : ""}>${psf_esc(weight)} ${psf_esc(PSF_WEIGHTS[weight] || "")}</option>`
+				)
+				.join("")
+		);
+	}
+
+	update_typography_weight_options($row) {
+		const family = $row.find('[data-field="font_family"]').val() || "";
+		const $weight = $row.find('[data-field="font_weight"]');
+		const current = $weight.val() || "";
+		$weight.html(this.typography_weight_options(family, current));
+		if (String($weight.val() || "") !== String(current)) {
+			$weight.val("");
+		}
+	}
+
+	update_typography_preview($row) {
+		const family = $row.find('[data-field="font_family"]').val() || "";
+		const size = $row.find('[data-field="font_size"]').val();
+		const weight = $row.find('[data-field="font_weight"]').val() || "";
+		const $preview = $row.find(".psf-typography-preview");
+		$preview.css({ "font-family": "", "font-size": "", "font-weight": "" });
+		if (family && this._typography_families[family]) {
+			const family_data = this._typography_families[family];
+			const manager_family = this._typography_manager_families[family];
+			if (manager_family) {
+				(manager_family.faces || [])
+					.filter((face) => face.enabled)
+					.forEach((face) => this.load_face(family_data.css_family || family_data.family_name, face));
+			}
+			$preview.css("font-family", `'${family_data.css_family || family_data.family_name}', sans-serif`);
+		}
+		if (size) {
+			$preview.css("font-size", `${parseInt(size, 10)}px`);
+		}
+		if (weight) {
+			$preview.css("font-weight", String(weight));
+		}
+	}
+
+	collect_typography_settings() {
+		const settings = {};
+		this.$typography.find(".psf-typography-table tbody tr").each((_, row) => {
+			const $row = $(row);
+			const key = $row.data("group");
+			if (!key) return;
+			const entry = {};
+			const family = $row.find('[data-field="font_family"]').val() || "";
+			const size = String($row.find('[data-field="font_size"]').val() || "").trim();
+			const weight = $row.find('[data-field="font_weight"]').val() || "";
+			if (family) entry.font_family = family;
+			if (size) entry.font_size = size;
+			if (weight) entry.font_weight = weight;
+			if (Object.keys(entry).length) settings[key] = entry;
+		});
+		return settings;
+	}
+
+	save_typography() {
+		const settings = this.collect_typography_settings();
+		this.call("save_typography_settings", { settings: JSON.stringify(settings) }).then((r) => {
+			const manager_families = Object.values(this._typography_manager_families || {});
+			this.render_typography(r.message || {}, manager_families);
+			frappe.show_alert({ message: "تنظیمات تایپوگرافی ذخیره شد. برای اعمال روی رابط، صفحه را تازه کنید.", indicator: "green" });
+		});
+	}
+
+	reset_typography_all() {
+		frappe.confirm("همه تنظیمات تایپوگرافی به حالت پیش‌فرض برگردند؟", () => {
+			this.call("reset_typography_settings").then((r) => {
+				const manager_families = Object.values(this._typography_manager_families || {});
+				this.render_typography(r.message || {}, manager_families);
+				frappe.show_alert({ message: "تنظیمات تایپوگرافی به پیش‌فرض برگشت. صفحه را تازه کنید.", indicator: "blue" });
+			});
+		});
 	}
 
 	render_family(family, custom_active) {
@@ -288,6 +474,9 @@ class PersianSystemFontManager {
 			.psf-fake-table { max-width: 360px; }
 			.psf-preview-body .btn { justify-self: start; }
 			.psf-upload { margin-inline-start: var(--margin-sm); }
+			.psf-typography-table td { vertical-align: middle; }
+			.psf-typography-table select, .psf-typography-table input { min-width: 112px; }
+			.psf-typography-preview { display: inline-block; padding: 2px 6px; min-height: 1.5em; white-space: nowrap; }
 		</style>`).appendTo(document.head);
 	}
 }

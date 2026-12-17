@@ -27,6 +27,7 @@ after_migrate = [
 	"smartprocee_erpnext_persiant.install.remove_navbar_item",
 	"smartprocee_erpnext_persiant.persian_translation.account_display.ensure_display_translations",
 	"smartprocee_erpnext_persiant.persian_translation.system_font.service.refresh_active_css",
+	"smartprocee_erpnext_persiant.persian_translation.system_font.typography.refresh_typography_css",
 	"smartprocee_erpnext_persiant.persian_rtl.settings.sync_from_registry",
 ]
 boot_session = "smartprocee_erpnext_persiant.desk_boot.apply_boot_display_translations"

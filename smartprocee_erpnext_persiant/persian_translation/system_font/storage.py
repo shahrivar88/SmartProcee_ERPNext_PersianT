@@ -15,6 +15,11 @@ ACTIVE_CSS = "persian-font-active.css"
 # adapter links it, and an adapter only runs for a Persian session.
 ADAPTER_CSS = "persian-font-adapter.css"
 MARKER = "persian-font-active.css"
+# Site-wide typography overrides live in a second generated stylesheet. Keeping
+# it separate lets typography changes exist even when no custom font family is
+# active, and preserves the active-font marker semantics for existing sites.
+TYPOGRAPHY_CSS = "persian-font-typography.css"
+TYPOGRAPHY_MARKER = "persian-font-typography.css"
 UPLOAD_PREFIX = "persian-font-"
 
 
@@ -49,6 +54,28 @@ def read_active_css() -> tuple[str | None, str | None]:
 		path.read_text(encoding="utf-8") if path.exists() else None
 		for path in (_public_file(ACTIVE_CSS), _public_file(ADAPTER_CSS))
 	)
+
+
+def write_typography_css(css: str) -> str:
+	"""Store the generated typography stylesheet and link it for Persian Desk."""
+	_public_file(TYPOGRAPHY_CSS).write_text(css, encoding="utf-8")
+	version = uuid.uuid4().hex[:12]
+	_set_typography_stylesheet(f"/files/{TYPOGRAPHY_CSS}?v={version}")
+	return version
+
+
+def read_typography_css() -> str | None:
+	path = _public_file(TYPOGRAPHY_CSS)
+	return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def clear_typography_css():
+	path = _public_file(TYPOGRAPHY_CSS)
+	if path.exists():
+		path.unlink()
+	current = list(frappe.conf.get("app_include_css") or [])
+	if any(TYPOGRAPHY_MARKER in str(item) for item in current):
+		_set_typography_stylesheet(None)
 
 
 def adapter_font_url() -> str:
@@ -101,13 +128,27 @@ def remove_managed_files():
 			if path.is_file():
 				path.unlink()
 	clear_active_css()
+	clear_typography_css()
 
 
 def _set_stylesheet(url: str | None):
 	# An empty list is written instead of a sentinel such as "None": www/desk.py
 	# does `hooks.get("app_include_css", []) + frappe.conf.get("app_include_css", [])`,
 	# so a non-list site config value would raise a TypeError.
-	current = [item for item in list(frappe.conf.get("app_include_css") or []) if MARKER not in str(item)]
+	existing = list(frappe.conf.get("app_include_css") or [])
+	current = [
+		item for item in existing if MARKER not in str(item) and TYPOGRAPHY_MARKER not in str(item)
+	]
+	typography = [item for item in existing if TYPOGRAPHY_MARKER in str(item)]
+	if url:
+		current.append(url)
+	current.extend(typography)
+	update_site_config("app_include_css", current)
+
+
+def _set_typography_stylesheet(url: str | None):
+	existing = list(frappe.conf.get("app_include_css") or [])
+	current = [item for item in existing if TYPOGRAPHY_MARKER not in str(item)]
 	if url:
 		current.append(url)
 	update_site_config("app_include_css", current)
