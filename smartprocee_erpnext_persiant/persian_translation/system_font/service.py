@@ -9,6 +9,7 @@ from functools import partial
 
 import frappe
 
+from smartprocee_erpnext_persiant.persian_translation.system_font import typography
 from smartprocee_erpnext_persiant.persian_translation.system_font.css import (
 	managed_family,
 	render_adapter_css,
@@ -68,7 +69,20 @@ def list_font_families():
 	return {
 		"families": [family_review(frappe.get_doc(FAMILY, name)) for name in names],
 		"custom_active": any(MARKER in str(item) for item in css_items),
+		"typography": typography.payload(),
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_typography_settings(settings):
+	require_font_manager()
+	return typography.save_settings(settings)
+
+
+@frappe.whitelist(methods=["POST"])
+def reset_typography_settings():
+	require_font_manager()
+	return typography.reset_settings()
 
 
 @frappe.whitelist(methods=["POST"])

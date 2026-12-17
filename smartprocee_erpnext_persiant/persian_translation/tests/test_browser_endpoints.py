@@ -58,6 +58,8 @@ BROWSER_ENDPOINTS = {
 		f"{FONT}.activate_family": "POST",
 		f"{FONT}.reset_font": "POST",
 		f"{FONT}.delete_family": "POST",
+		f"{FONT}.save_typography_settings": "POST",
+		f"{FONT}.reset_typography_settings": "POST",
 	},
 	RTL_JS: {
 		f"{RTL}.compat_report": "GET",
@@ -82,6 +84,7 @@ DUMMY_ARGS = {
 	"save_face_mapping": {"name": "missing", "mapping": "[]"},
 	"activate_family": {"name": "missing"},
 	"delete_family": {"name": "missing"},
+	"save_typography_settings": {"settings": "{}"},
 }
 
 # Every endpoint that writes: a record, a queued job, a file or a user setting.
@@ -104,6 +107,8 @@ MUTATIONS = (
 	f"{FONT}.activate_family",
 	f"{FONT}.reset_font",
 	f"{FONT}.delete_family",
+	f"{FONT}.save_typography_settings",
+	f"{FONT}.reset_typography_settings",
 )
 
 # Read-only endpoints a System Manager can call with no arguments.
