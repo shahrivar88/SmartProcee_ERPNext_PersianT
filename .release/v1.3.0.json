@@ -1,0 +1,1010 @@
+{
+  "schema_version": 1,
+  "module": "smartprocee_erpnext_persiant",
+  "repo": "shahrivar88/SmartProcee_ERPNext_PersianT",
+  "repo_url": "https://github.com/shahrivar88/SmartProcee_ERPNext_PersianT",
+  "default_branch": "main",
+  "release_tag": "v1.3.0",
+  "version": "1.3.0",
+  "commit": "33cf65ada0bf5b7063713b3c2ee47974b2c6333d",
+  "local_verification": {
+    "status": "passed",
+    "source": "Local",
+    "verified_at": "2026-12-18T02:35:00Z",
+    "clean_source": true,
+    "method": "verified release tag tree; normalized text EOL and byte-exact binaries"
+  },
+  "file_count": 165,
+  "files": {
+    ".cursor/rules/persianizer-engineering.mdc": {
+      "sha256": "480fd09a36c3353f3ba5b9f459a65701f69799da72bc9d4066e48a6ea480d786",
+      "size": 707,
+      "binary": false,
+      "executable": false
+    },
+    ".gitignore": {
+      "sha256": "592365868a601c95d436be3327b83edb926c9017405d9d4c42946780c57e5cae",
+      "size": 378,
+      "binary": false,
+      "executable": false
+    },
+    "AGENTS.md": {
+      "sha256": "d409a7df188a8358b57532dec78581fc815af0e5c35cdd1c4f68ef9d26a6e785",
+      "size": 10837,
+      "binary": false,
+      "executable": false
+    },
+    "CHANGELOG.md": {
+      "sha256": "702291c5fdb7171f0794196b8c3cb7ed19a9f43480f85bb1180ef70e933194f3",
+      "size": 12331,
+      "binary": false,
+      "executable": false
+    },
+    "CLAUDE.md": {
+      "sha256": "b58df3d40cea38a84a2aab727e97efd8ef009aecbd10f9c6238238f9087dd6bf",
+      "size": 515,
+      "binary": false,
+      "executable": false
+    },
+    "LICENSE": {
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "size": 35149,
+      "binary": false,
+      "executable": false
+    },
+    "MANIFEST.in": {
+      "sha256": "693e719f515b2dad479451f2d2617006ceda75561d7f6e130f9cd858fcfaa3d6",
+      "size": 204,
+      "binary": false,
+      "executable": false
+    },
+    "README.md": {
+      "sha256": "239a28eadee3a52745f6b388fc4ca7330d1419dc7adc3c1ff708b6cfa71aa8d4",
+      "size": 15293,
+      "binary": false,
+      "executable": false
+    },
+    "SECURITY.md": {
+      "sha256": "1fedb5b2e438b528cbe4ea79db604c70baf662f9831258b1560db9eddd1901b1",
+      "size": 1591,
+      "binary": false,
+      "executable": false
+    },
+    "docker-compose.assets.example.yaml": {
+      "sha256": "05fbb6fd20334d7c1ed4c8a03d5f2a1cc64119b3b9a625dcc5539123a0136d98",
+      "size": 322,
+      "binary": false,
+      "executable": false
+    },
+    "docs/ADMINISTRATION.md": {
+      "sha256": "1f8b536304f1c8f3075325ece95e7bc6d4301270c61e769a1a50a617f0e4a263",
+      "size": 3349,
+      "binary": false,
+      "executable": false
+    },
+    "docs/ARCHITECTURE.md": {
+      "sha256": "bebf115ba8bdadea5810cccb1259523a5c935fd0c9667e21042f17f48b62de42",
+      "size": 4404,
+      "binary": false,
+      "executable": false
+    },
+    "docs/DEVELOPER.md": {
+      "sha256": "51e6987e1b965c3c629a45b6cdde40a05c4a39aa7588a6562bc0012da92d025d",
+      "size": 4982,
+      "binary": false,
+      "executable": false
+    },
+    "docs/EXCEL_EXPORT.md": {
+      "sha256": "336b2f5d326f211b8d76419c0b804e8c022b983e3468abfc8c92d43d085018fe",
+      "size": 10804,
+      "binary": false,
+      "executable": false
+    },
+    "docs/FRAPPE_COMPATIBILITY.md": {
+      "sha256": "81bc5646560449610cf5ca1bf6197264f51019a9b53f8402e4cb30c18d98f8f8",
+      "size": 6243,
+      "binary": false,
+      "executable": false
+    },
+    "docs/RELEASE_NOTES_1.2.3.md": {
+      "sha256": "305abc03ae0bec0ce3fa79c8dc0dc009b41503385bc96a89e89bd23d06495ee4",
+      "size": 5696,
+      "binary": false,
+      "executable": false
+    },
+    "docs/TESTING.md": {
+      "sha256": "e7d08904a8d13c2fca0b4f641f0ecee271591820473b3750f3802bde386e7440",
+      "size": 2943,
+      "binary": false,
+      "executable": false
+    },
+    "docs/USER_GUIDE.fa.md": {
+      "sha256": "5cf7cc9cbef78b29f83b6b9c9f0b0994245c9e0ad7f716fb4c822ea9ce41621f",
+      "size": 6304,
+      "binary": false,
+      "executable": false
+    },
+    "pyproject.toml": {
+      "sha256": "15f03ad6b708471d46d88e30deff86a7e57efe80ce29435327c58b3123487068",
+      "size": 548,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/__init__.py": {
+      "sha256": "179996d3ba52c86aea0cd636121afe5290f3a41b4df85b185344066567fa3c91",
+      "size": 22,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/desk_boot.py": {
+      "sha256": "a082b85c2227b5b86c95c2e3b63c65340aa42e9e45de9394380ecf7441ecf07a",
+      "size": 1493,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/desk_icon.py": {
+      "sha256": "5140e6b1581bef9e578d110e45d0f2c0ff13de605c257d9ed8b57d4aea6a3521",
+      "size": 3054,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/desktop_icon/فارسی‌ساز.json": {
+      "sha256": "594fd2010dd49dd87b75e2680996a01af2805363b315a57de93fed6f9aa8293d",
+      "size": 400,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/hooks.py": {
+      "sha256": "12b1320f878672c4a65480722abbf0bd569ba66fa24c61d455a7398f019c523b",
+      "size": 2500,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/install.py": {
+      "sha256": "8097393b9cffa93e4ddaef130e89bde677c34c7c0ba9c8d757e167e52ad463ca",
+      "size": 8520,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/locale/fa.po": {
+      "sha256": "30195e1cd01779a9421ff64e0b633491c060298e26c4428e537a9210bfa1d949",
+      "size": 2909,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/locale/main.pot": {
+      "sha256": "6392dd11f123f3310a97c5fabcac72c3332657385ddc8badf611b57abbc23624",
+      "size": 1830,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/modules.txt": {
+      "sha256": "9fc1024045fd71616424aefb45ad019fdf852c126522865099bd9671144da546",
+      "size": 32,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches.txt": {
+      "sha256": "df16f162bcabcb1812c7e9de6d11ea79171919987b762ed1feeea4dbee41896f",
+      "size": 771,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_1/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_1/remove_legacy_farsi_desktop_icon.py": {
+      "sha256": "2b021c504e9f542a6dc0f326ba2c5d2466bf07781fa74168a66a9b635c6afa65",
+      "size": 392,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_1/rename_persian_module.py": {
+      "sha256": "0528594f50bae85b7871bc157f2f377107f44d724d1f3eac1c9e4a00c813c7e4",
+      "size": 1147,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/drop_operation_conflicts_column.py": {
+      "sha256": "eec901b21d53551604c1eb76c1257f492a416ced9cc6ea0a6e5ce81a75bfe88c",
+      "size": 962,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/enable_account_display_translations.py": {
+      "sha256": "94c3babfdf929c362d027f55d4d74451fd5f49a4c876dbf5c90cff7ff873f9b9",
+      "size": 236,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/enable_role_display_translations.py": {
+      "sha256": "c169b4df38e097695a39bd67141e9b8592c493e1885df9f7b12d92475903c289",
+      "size": 159,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/remove_bundled_font_family.py": {
+      "sha256": "1535ff1bd4d0055ab5e7a54cf9d0e2388d4561d9cd1165e07d60e1fcfdfcb2a0",
+      "size": 940,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/remove_final_translation_feature.py": {
+      "sha256": "82b639b1d21f89ecc93c71a9600b8327a48eeb6af2d8951556a721c59bcef4b1",
+      "size": 1502,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/remove_legacy_module_sidebar.py": {
+      "sha256": "c0f1d4cd543872306ab508233c07c2a063dc3de3f43942cadcb62d0d96962bb9",
+      "size": 1007,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/remove_persianizer_workspace_sidebar.py": {
+      "sha256": "f5225bae0ac060161b7848971f7c84a6af14b4a3b1cca13b71a581c66f4c6ec5",
+      "size": 848,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/patches/v1_2/restore_persianizer_desktop_icon.py": {
+      "sha256": "830dcee830c2fa079fe4990876b818b3dba5e7164a70be16d11c6dd9b1390307",
+      "size": 105,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/permissions.py": {
+      "sha256": "1b8c30d0e7d64893ace51271c7ca1a3c6a4f870dcc092a01d01eb90645a4d7c6",
+      "size": 1808,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/__init__.py": {
+      "sha256": "ffe005046691edd7056529b14a5c73d92214fbf32729f3d30a9f35f0adabf671",
+      "size": 581,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/__init__.py": {
+      "sha256": "1dca502f727c37ba7fb4bc190ce483df2267799e2e8684754dd344760e28e8cd",
+      "size": 79,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/base.py": {
+      "sha256": "9b42878c9df33da90083467fa66a40908570a28c8cbfb4174114693f08b3f334",
+      "size": 3871,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/crm/__init__.py": {
+      "sha256": "3eb56e981c36c414a9a20cd13f3c0df754cc389e92a63fecb39c78e8312bff33",
+      "size": 34,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/crm/adapter.py": {
+      "sha256": "8daad34b5a0443bfe6532bb6cd99b3154d21593ff018a834a2470174c6974081",
+      "size": 4796,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/insights/__init__.py": {
+      "sha256": "c2511e6b64325f9b1e8ef29da082d4b2a532ebb107af0e9237e03a17495c0268",
+      "size": 39,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/insights/adapter.py": {
+      "sha256": "7ede507d4fd62ede600c57387c9b3498e8542b1ae1f62584f4760a35bddd90f6",
+      "size": 1178,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/raven/__init__.py": {
+      "sha256": "a42ac764ca7a5b42943472bb4946adbaa78284ba5ff3ba28867dcab004864aa5",
+      "size": 29,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/adapters/raven/adapter.py": {
+      "sha256": "206c98bdb9fecfbc2bef0d39ef1dced78be7db27752f9bb47bb067de2f627f8a",
+      "size": 1155,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/detection.py": {
+      "sha256": "83e737da26da7aa3344747dc2f9f38965b8f761a193d5a0e5df3b8f59afe9b57",
+      "size": 14135,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/diagnostics.py": {
+      "sha256": "d3d414286ef8344906a5ce25247e6e66e2a0ec2592cbba0d806aafd8dcb7eead",
+      "size": 4613,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/__init__.py": {
+      "sha256": "37fdc1019b125f1128eeb70b70eddd753fab6c107f0ad49f2b21998af1c6f5c7",
+      "size": 43,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_adapter/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_adapter/persian_rtl_adapter.json": {
+      "sha256": "4a0d6006907863eb5db7c53b76deba557596cd3c43c651d6cf495864c842a8fe",
+      "size": 3640,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_adapter/persian_rtl_adapter.py": {
+      "sha256": "d3a2bd6d6097c022a73abb995cfc4808d95ab0b82bf76a74e4174178648d26e1",
+      "size": 86,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_exclusion/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_exclusion/persian_rtl_exclusion.json": {
+      "sha256": "53e860b1b31ec2f399066d0326c75fd0cb9d22538b723f0c919a32c1b1aba5b5",
+      "size": 1028,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_exclusion/persian_rtl_exclusion.py": {
+      "sha256": "b6eb316f78d9766f1e5cc457419585c88ba89f9073f3a0c56beda00a93fcf1a2",
+      "size": 88,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_settings/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_settings/persian_rtl_settings.js": {
+      "sha256": "dbf39c807a96490a05b1178ba3b680286f8d064bf9d09a4bf4766b115c9cc038",
+      "size": 5102,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_settings/persian_rtl_settings.json": {
+      "sha256": "1121916bf66f25bfead13926a46622b5e2938edaf18538201271b79525711dde",
+      "size": 3014,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/doctype/persian_rtl_settings/persian_rtl_settings.py": {
+      "sha256": "5de70916fbc0bc99b80c3217fbed71f92907ec4cf2de557a927537c560dfd169",
+      "size": 2633,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/inject.py": {
+      "sha256": "e52fe1080f9420070ffcd745e929031bb30f8aee3292f8754265c46a8f778365",
+      "size": 7821,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/registry.py": {
+      "sha256": "365ea64707b3d87146dc0c49b293ae6b9cb0972bab2c69f90bfca66beb68c0cb",
+      "size": 6392,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/runtime.py": {
+      "sha256": "c467abc810f28554b67df61669acf4dabe22fa200ac4fc9110e409d5b0671d3b",
+      "size": 3211,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/settings.py": {
+      "sha256": "b3cef286a19cf61b4cd7fe459913e588f133aecce27d854aded426332038c864",
+      "size": 5408,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/__init__.py": {
+      "sha256": "237b97eb6fa4574f4b9b7e0837052c0f753d63c76d32742c4728e041e3debc68",
+      "size": 40,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/helpers.py": {
+      "sha256": "cdd575a29cb64a45b9ad669ac8eb055efab9f43926ad187d14b8fcd2dd0ca3fd",
+      "size": 3496,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/test_adapter_css.py": {
+      "sha256": "27851c1332f0aa77f654753cab47d60659388171b05dab3baf6c5bbb1e05f697",
+      "size": 5263,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/test_diagnostics.py": {
+      "sha256": "e9838f5ca5f6e5a56845445462bc310d358dc50862e6e053918ee15d34fec685",
+      "size": 9757,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/test_injection.py": {
+      "sha256": "24ba757a17a6257bdcb678fe6ca0e02a556b4425ccb100d11afd69bb1d21de4b",
+      "size": 20095,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/test_list_resize.py": {
+      "sha256": "faac7c43831da99b381732693dee485b3d50a2c26e2e82f5561469cc40e13bf9",
+      "size": 1135,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_rtl/tests/test_registry.py": {
+      "sha256": "1b6251bd21d78dda9a02654e059469129acdfbd95ec77cc0444d824b0d5e88fd",
+      "size": 11051,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/__init__.py": {
+      "sha256": "59254865eb11086300f7f7ad3583031cb60d16bd90b4b0c59809a093faaf6fb1",
+      "size": 91,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/account_display.py": {
+      "sha256": "b9450ad88a649e9ea252d1158455fbeb897bd23d1ed57eb19769d6e391424471",
+      "size": 3544,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/catalogue.py": {
+      "sha256": "f2381a60764c2687c18507defad8c7ee86bae63ed8e78a141420552a73a4b459",
+      "size": 3337,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/checks.py": {
+      "sha256": "ca0cf184196fd6bc68a9e6bd01d409d34d30ccd41cde1da614f5fbbe9ebdbeed",
+      "size": 24369,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_face/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_face/persian_font_face.json": {
+      "sha256": "b105f74f0e3c77d2ba724064eaaefa6b08f250dd1b07f5ec90abf57dfa1f2591",
+      "size": 2682,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_face/persian_font_face.py": {
+      "sha256": "722bc031e55bb2d772ee8e0a90b547850fa19e6b8bc4673a7cb63cd4b6207371",
+      "size": 84,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_family/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_family/persian_font_family.json": {
+      "sha256": "5c623dc5962a60ae112c16b87d709a033404928ec065d79fe9553b92861fc08e",
+      "size": 1452,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_font_family/persian_font_family.py": {
+      "sha256": "56a32f20d97bdd9eb98a4094b18812dfb62bb4c2e6cca89e6db5307cd452c9c2",
+      "size": 1228,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_snapshot/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_snapshot/persian_snapshot.json": {
+      "sha256": "4104e0aba59ff2728d0c7812e541b494ba8fed9b49ae0635ed33ce90b026e695",
+      "size": 2810,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_snapshot/persian_snapshot.py": {
+      "sha256": "bf06c281d31e4e9b400e9042b743663337859d626821a7158efa93da09ca1455",
+      "size": 2362,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_backup/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_backup/persian_translation_backup.json": {
+      "sha256": "3ea81b852af8042dc6df05f2465de835873333864812aebbf968cc875928d517",
+      "size": 1306,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_backup/persian_translation_backup.py": {
+      "sha256": "730772c4df343734649f52efdff139b33eda82694d64ab4ca7a62d613c68500a",
+      "size": 93,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation/persian_translation_operation.json": {
+      "sha256": "73b3607c27ed36f6bf8e39c69043304629bf40871313b8053143c84db25ae807",
+      "size": 5739,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation/persian_translation_operation.py": {
+      "sha256": "b8e88e928eb0a93bb7336c543b3c70882b89c5ac17271af3a70aa4ce23ae1f97",
+      "size": 353,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation_error/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation_error/persian_translation_operation_error.json": {
+      "sha256": "3cb8bb01ae9e1988cff578ae574798dc70eae5269dad4a0fe194ad31b312bbd3",
+      "size": 2942,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_operation_error/persian_translation_operation_error.py": {
+      "sha256": "44f583ebbbdced818b0d879721baf529ad8a46724ac34f08ae5721c7dc27c2c8",
+      "size": 162,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_ownership/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_ownership/persian_translation_ownership.json": {
+      "sha256": "aa5bcbefa965dc93134b83a548704dee0b0b2e6492c66bcb96fa4f9a7315f762",
+      "size": 1649,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_ownership/persian_translation_ownership.py": {
+      "sha256": "b9dd44d046f1fe14d8e2ec214fc72fe9af314f8de5d25d7057938f2181a231a3",
+      "size": 327,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_source/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_source/persian_translation_source.json": {
+      "sha256": "d98d8719ab6f2e40a1c049233f938dec44f7db9a58a44ea1dca96feda26ec5c5",
+      "size": 1294,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/doctype/persian_translation_source/persian_translation_source.py": {
+      "sha256": "38760632103ef95d116ac277e925466aff43ba5f1147186ed8b5b623cf8e68e7",
+      "size": 93,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/excel_io.py": {
+      "sha256": "b3a9a22e286506917873ba8ddb2f195ce427443488ec78bd08e1eec6d570ba08",
+      "size": 14864,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/export_engine.py": {
+      "sha256": "6640445f13bd03d6d98f6d6aca0bd1003ce12958230e90c01ff4007f1ffd0fbe",
+      "size": 5035,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/identity.py": {
+      "sha256": "d977e656431b9f2904131469c63ca4bf505e55e5b432056189de5f439400574b",
+      "size": 513,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/kind.py": {
+      "sha256": "a471f9c8821914f952af913b3304c704501fee7dd25d1423d9904d86d18aa473",
+      "size": 2846,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/language.py": {
+      "sha256": "41e30f3c52c04689238eb0a94842fe0460e139a9640a0fb53f437e849e6241ec",
+      "size": 857,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/location.py": {
+      "sha256": "c3cbb6498efa2c93ee7d08d10e659a108866ac907272d69dff142595e8baf0e9",
+      "size": 11418,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/metadata.py": {
+      "sha256": "e31bfb560ff2067ce7b77362d2b449909488c0b2b4eef795ff0c2c82805e0a63",
+      "size": 5635,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/operations.py": {
+      "sha256": "b7e053cc7951c66332ccb60cc17473c6fc85880f10c3a2b738aeb21013238112",
+      "size": 68311,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/ownership.py": {
+      "sha256": "f50b41d3effb9d6ad56a671f09ba50593ae086d0055f0832a2509d857bd1d56b",
+      "size": 3048,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_system_font_manager/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_system_font_manager/persian_system_font_manager.js": {
+      "sha256": "0de5126c3cc6d6a18dedaf7b08d95534e0523d6c6210be942897562569e16d60",
+      "size": 24230,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_system_font_manager/persian_system_font_manager.json": {
+      "sha256": "296909ac72c537a9adbf4815f80eb2a928ee58fd56bc349bca9b58a10b90439d",
+      "size": 504,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_system_font_manager/persian_system_font_manager.py": {
+      "sha256": "3105a506782f144ef1c2c3cccb7ca122141a73cb2504c7e2e977fed2c3890e3f",
+      "size": 89,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_translation_manager/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_translation_manager/persian_translation_manager.js": {
+      "sha256": "d583cc3d58745e11c6900053711406c74423034d71073a35d750b5172343d8c8",
+      "size": 69460,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_translation_manager/persian_translation_manager.json": {
+      "sha256": "3c878b3ea1fdf647e5fe604082d236018871c9b6e30b46c8eeddb1d7962c0f55",
+      "size": 506,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/page/persian_translation_manager/persian_translation_manager.py": {
+      "sha256": "2712b6daa67c72846831ad653614547c0c22bd3ec2e72093f09fb96f6786839d",
+      "size": 6264,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/provenance.py": {
+      "sha256": "e9134f1abe16cb6aed473434ca37707166959d7355a4ea00b9bfa7c4dcba7644",
+      "size": 8001,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/publish.py": {
+      "sha256": "5c20d5f72604a8dad8ee882af6fbc491bf12b5e5107294775bbf2cdc9ce0c78b",
+      "size": 2558,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/publish_checks.py": {
+      "sha256": "d24142f55a402b1658614e366e15090a124d0c9298e45c7a7f443df03d2545d1",
+      "size": 2852,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/release_check.py": {
+      "sha256": "8aaf3c5608cc9b8480696fee8d83182b3c56d871b6dfed96f1b8a29b630f08dd",
+      "size": 5578,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/scan.py": {
+      "sha256": "f1d841f81095e15273778379480264303e82b90cad478142a6f87d90cd6b497d",
+      "size": 15411,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/schema.py": {
+      "sha256": "7a65b170e2cf96bbbbf6bb77477b3e9609eed416d5f52910de5825646cdbe22f",
+      "size": 4367,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/service.py": {
+      "sha256": "6e37dbadaa63da43eae4d168ee071ffbe568c28e6b8ed97308f4d8474144c817",
+      "size": 23248,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/sidebar/فارسی‌ساز/فارسی‌ساز.json": {
+      "sha256": "dac3b6c0520da714ce714be6dd4ee57094759c5c5bdb645cf058437d243faf9a",
+      "size": 1282,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/snapshots.py": {
+      "sha256": "49577af15d020ee7c0bf3b79b42097f6c8330aa6577606f354125ca02400e97b",
+      "size": 21765,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/__init__.py": {
+      "sha256": "8b958332c5dc9e72705cda5d01ed482ade7c27f80838e8ef9847cd425d2f22d8",
+      "size": 51,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/css.py": {
+      "sha256": "953fa5c47d6a4485109e7ec01e530a20cc288d2a59a08e3d6ebc26ede86f8a8a",
+      "size": 6103,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/inspect.py": {
+      "sha256": "6cb8a6ad02994446a1d0ace8b93c8a88fc97bd1092951b219ceded237fabfc77",
+      "size": 10466,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/service.py": {
+      "sha256": "955c9fbcca0659213745b336bd56b0a7b77b08c274f277ea2d9c62cd157bd0a7",
+      "size": 9649,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/storage.py": {
+      "sha256": "a6865aa015dcb7ee07491357307a487d8e876053aa615bbdfb3ca0e6e004578b",
+      "size": 5711,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/system_font/typography.py": {
+      "sha256": "a0330f7758b16d1daf7cd2dd91f568f0d494bf3abe91ccc6a26bcfc7202080c5",
+      "size": 11387,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/technical.py": {
+      "sha256": "12ddb302a6b9b2a01237f4f604ab007484e8ce8f05c5f39a895d44e87631f3a8",
+      "size": 2855,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/helpers.py": {
+      "sha256": "3c2543c7fce2008e5f5634d0d525789fe84689a5bfff8b9ab46b3b9677d1eab3",
+      "size": 3092,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_account_display.py": {
+      "sha256": "2a496e755f73d8e9ec51166cf683b1a551ea05a588364a0b9390746c215e4300",
+      "size": 5485,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_browser_endpoints.py": {
+      "sha256": "690e087509e823447120187b1cd10b05a868b80d62fc44a839efac1edb8aa329",
+      "size": 12804,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_excel_export.py": {
+      "sha256": "3040719014df7fd48f7595b11b27514a2434ab0e10197c6db4a02a16421d561a",
+      "size": 6516,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_export_v123.py": {
+      "sha256": "db786302ef8f8d0860c6a202eac99391966ee62d706257b275508866f0740f68",
+      "size": 25591,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_font_manager.py": {
+      "sha256": "0fc03d92188952869f8f0e90f6c1e45496f1db348b8b9eb3f05c902be309a9ca",
+      "size": 17108,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_language_scope.py": {
+      "sha256": "e0023108dbcea8742b4601bbe0ad8e1b0b272e07f3ab7c84b453de0c7fe017f0",
+      "size": 2278,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_location.py": {
+      "sha256": "fa5b20d24d0778c27187ad04a281b83bc1fe0ef5f984b71e6890e5f6040e3b77",
+      "size": 7094,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_native_ui.py": {
+      "sha256": "b1543bacd63c7ad07e034a9415cc0622bd31ca48a3509002401c89d3c824b347",
+      "size": 2079,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_navigation.py": {
+      "sha256": "b18a6a053c9aebe3c14f0f22e3cd95873fb6bdc4c09f932f0c560848b3d763b3",
+      "size": 9595,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_operations.py": {
+      "sha256": "4ed7838ec070f0736bcaa5de41d704baac69adf699a65d56822b4d409ec2e3db",
+      "size": 41976,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_scan_index.py": {
+      "sha256": "34307b7a52766387d2506292ebaf347fced6327a43e7f0f395f55eb8ffc86b20",
+      "size": 7010,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_schema.py": {
+      "sha256": "c9a58796b954162ad5fc44ebd5264c805caa293c91f96bc8cf07a844c4011280",
+      "size": 4871,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_snapshots.py": {
+      "sha256": "816228dd13fabf731ca242ef5f2c0503fbb386b35e0fd9646bbb8c458abefa42",
+      "size": 37103,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_translation_manager.py": {
+      "sha256": "5042d57fb37ee97ba2c8827a5e63fd323fac8091d080bfda3f44874af1973885",
+      "size": 33026,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/tests/test_typography.py": {
+      "sha256": "d804d1c966ef2c1107538bb1234da2471dfdf43a3c19afd8ad9c9d39a53716d4",
+      "size": 11107,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/persian_translation/validate.py": {
+      "sha256": "6973c9b1f50efdf8b135e6cbb8cdc8c7f716049f3fda877bdc504f3ff8358197",
+      "size": 7472,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/public/css/rtl/crm/adapter.css": {
+      "sha256": "e9dfcdfe74b26db1d7e68ad62d3ef29805a9c6dd32c5974c8f081bae607f3213",
+      "size": 10041,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/public/images/logo.svg": {
+      "sha256": "e5bce03e4bf7a293f21959efc6a365d2db588c71a86ef3649322350d359c246b",
+      "size": 239,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/public/js/account_display.js": {
+      "sha256": "04981b4b449f26cfb31b1a70a593bce753e2ea0fc82bbbef07c5eeaf7c92857b",
+      "size": 1664,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/public/js/rtl/crm/list-resize.js": {
+      "sha256": "bc0027f494adfb541e35052ab3c3a376fd128a63a960c9201703874c33b28085",
+      "size": 1543,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/tests/__init__.py": {
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "size": 1,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/tests/test_asset_sync.py": {
+      "sha256": "be5baa13e33785ef97a2d04a5a346fc26c711f5577a9064966c120ae71add770",
+      "size": 6857,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/tests/test_desk_boot.py": {
+      "sha256": "524e938a7608140542257dd11e499988973c50cf7b6e80f36080b2663f7e8ccc",
+      "size": 1484,
+      "binary": false,
+      "executable": false
+    },
+    "smartprocee_erpnext_persiant/translations/fa.csv": {
+      "sha256": "a7e7b7ac46eea6f47e9164198b7b7bd74bac39acce0c95adfc4e2bc07daf4587",
+      "size": 1547549,
+      "binary": false,
+      "executable": false
+    }
+  }
+}
