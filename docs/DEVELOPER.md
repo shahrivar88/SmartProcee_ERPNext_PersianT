@@ -33,6 +33,9 @@ Do not add a project Skill that restates `AGENTS.md`.
 | `smartprocee_erpnext_persiant/install.py` | Install, uninstall, navigation cleanup |
 | `smartprocee_erpnext_persiant/permissions.py` | Apps-screen gate and Excel File gate |
 | `smartprocee_erpnext_persiant/persian_translation/` | Manager, Excel, snapshots, catalogue |
+| `smartprocee_erpnext_persiant/persian_translation/export_engine.py` | One-pass Excel export retrieval, filtering, sorting and translation resolution |
+| `smartprocee_erpnext_persiant/persian_translation/tests/test_export_v123.py` | v1.2.3 export correctness, lifecycle, retention, security and frontend contract regressions |
+| `docs/EXCEL_EXPORT.md` | Excel export lifecycle, retention, download, rollback and benchmark status |
 | `smartprocee_erpnext_persiant/persian_rtl/` | RTL adapters and `after_request` |
 | `smartprocee_erpnext_persiant/patches/` | Versioned schema and managed-data changes |
 | `smartprocee_erpnext_persiant/translations/fa.csv` | Public Frappe/ERPNext catalogue |

@@ -33,6 +33,7 @@ See [docs/FRAPPE_COMPATIBILITY.md](docs/FRAPPE_COMPATIBILITY.md) for the Frappe 
 | Site administrators | [docs/ADMINISTRATION.md](docs/ADMINISTRATION.md) |
 | Developers and AI agents | [AGENTS.md](AGENTS.md), [docs/DEVELOPER.md](docs/DEVELOPER.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Testers | [docs/TESTING.md](docs/TESTING.md) |
+| Excel export lifecycle | [docs/EXCEL_EXPORT.md](docs/EXCEL_EXPORT.md) |
 | Version matrix | [docs/FRAPPE_COMPATIBILITY.md](docs/FRAPPE_COMPATIBILITY.md) |
 | Security reports | [SECURITY.md](SECURITY.md) |
 
@@ -78,11 +79,14 @@ Only a System Manager can open the pages or call the APIs of this app.
 
 ## Excel workflow
 
-1. Filter the list, then export it to Excel. A full export runs as a `long` background job. The download is a private file that only the owner can read. The workbook has one sheet for each app.
-2. Edit only the Persian translation column. The other columns give context. The two technical columns at the end identify each row. Do not change them.
-3. Import the workbook. The app first shows a preview with the number of rows that will be applied, that are unchanged, and that are rejected.
-4. Apply the import. The app takes a restore point, then applies the rows in batches in the background.
-5. If some rows are rejected or fail, download the error workbook. It shows the reason for each row.
+1. Filter the list, then export it to Excel. A full export runs as a `long` background job in explicit stages: reading rows, resolving translations, building the workbook, saving the private file, verifying availability, and completion. The running dialog uses an indeterminate progress bar and shows record progress while rows are resolved; 100% appears only after the file is verified.
+2. When the export completes, the browser starts one automatic download through the authenticated owner-only `download_export` endpoint (no popup window). A clear manual download button stays available if the browser blocks automatic downloads. The dialog offers download again, and the export history offers download and download latest.
+3. The workbook is a private, unattached File that only its owner (or Administrator) can read. The workbook has one sheet for each app and is generated in openpyxl write-only mode.
+4. Each user keeps the latest three completed exports whose files are still available. Starting a new export never deletes a previous successful export; cleanup runs only after the new file is persisted and verified. Failed, cancelled and running exports do not affect earlier files.
+5. Edit only the Persian translation column. The other columns give context. The two technical columns at the end identify each row. Do not change them.
+6. Import the workbook. The app first shows a preview with the number of rows that will be applied, that are unchanged, and that are rejected.
+7. Apply the import. The app takes a restore point, then applies the rows in batches in the background.
+8. If some rows are rejected or fail, download the error workbook. It shows the reason for each row.
 
 A row is rejected when its identity does not match its source text and context, or when the Persian value breaks the placeholders, HTML, or template syntax of the source text. Cell values that a spreadsheet could run as formulas are neutralized in exported workbooks.
 

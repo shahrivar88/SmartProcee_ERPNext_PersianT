@@ -499,40 +499,26 @@ def scan_status():
 def _filtered_payloads(search=None, app=None, status=None, kind=None, sort_by=None, sort_order="asc", on_progress=None):
 	"""Every matching payload, for export.
 
-	The rows are read page by page and sorted once here at the end: sorting each
-	page of a paged read would order the workbook per batch instead of per column.
+	Kept as the public-in-app compatibility entry point. The actual retrieval is
+	the dedicated one-pass export pipeline in ``export_engine.collect_rows`` so
+	the workbook and the in-process export share the same exact semantics without
+	the grid's page loop.
 	"""
-	page_length = 100
-	start = 0
-	rows = []
-	# A column the database can order is requested that way and is not touched
-	# again: the database orders text with its own collation, so ranking it in
-	# Python afterwards would list the workbook in an order the grid never showed.
-	# A column that exists only in the payload is read in the deterministic
-	# fallback order and ranked once, below.
-	sql_column = sort_by in SQL_SORT_COLUMNS
-	while True:
-		batch = get_rows(
-			search=search,
-			app=app,
-			status=status,
-			kind=kind,
-			start=start,
-			page_length=page_length,
-			sort_by=sort_by if sql_column else None,
-			sort_order=sort_order if sql_column else None,
-		)
-		rows.extend(batch["rows"])
-		if on_progress:
-			on_progress(len(rows), batch["total"])
-		start += page_length
-		if start >= batch["total"]:
-			break
-		if not batch["rows"]:
-			break
-	if sort_by in PAYLOAD_SORT_COLUMNS and not sql_column:
-		return _sort_payloads(rows, sort_by, sort_order)
-	return rows
+	from smartprocee_erpnext_persiant.persian_translation.export_engine import collect_rows
+
+	def _progress(stage, processed, total):
+		if on_progress and stage == "resolving":
+			on_progress(processed, total)
+
+	return collect_rows(
+		search=search,
+		app=app,
+		status=status,
+		kind=kind,
+		sort_by=sort_by,
+		sort_order=sort_order or "asc",
+		on_progress=_progress,
+	)
 
 
 def export_excel(search=None, app=None, status=None, kind=None, sort_by=None, sort_order=None):
@@ -558,36 +544,57 @@ def start_export(search=None, app=None, status=None, kind=None, sort_by=None, so
 
 def download_export(name):
 	"""Stream one completed export to its owner. Other System Managers are refused."""
-	from smartprocee_erpnext_persiant.persian_translation.operations import EXCEL_EXPORT, OPERATION
+	from smartprocee_erpnext_persiant.persian_translation.operations import (
+		EXCEL_EXPORT,
+		OPERATION,
+		clear_export_download_active,
+		export_file_path,
+		export_file_record,
+		export_operation_lock,
+		mark_export_download_active,
+	)
 
 	require_system_manager()
 	name = (name or "").strip()
-	if not name or not frappe.db.exists(OPERATION, name):
+	if not name:
 		frappe.throw("عملیات خروجی پیدا نشد.")
-	doc = frappe.get_doc(OPERATION, name)
-	if doc.kind != EXCEL_EXPORT:
-		frappe.throw("این عملیات یک خروجی اکسل نیست.")
-	if frappe.session.user not in ("Administrator", doc.owner):
-		frappe.throw("دانلود این فایل فقط برای صاحب خروجی مجاز است.", frappe.PermissionError)
-	if doc.status != "Completed" or not doc.file_url:
-		frappe.throw("فایل خروجی هنوز آماده نیست.")
-	file_row = frappe.db.get_value(
-		"File",
-		{"file_url": doc.file_url},
-		["name", "owner", "attached_to_doctype", "attached_to_name", "is_private"],
-		as_dict=True,
-	)
-	if not file_row:
-		frappe.throw("فایل خروجی پیدا نشد.")
-	if not file_row.is_private:
-		frappe.throw("فایل خروجی باید خصوصی باشد.")
-	if file_row.owner not in (doc.owner, "Administrator"):
-		frappe.throw("مالکیت فایل خروجی معتبر نیست.", frappe.PermissionError)
-	path = _file_from_url(doc.file_url)
-	frappe.response["filename"] = doc.file_name or "persian-translations.xlsx"
-	frappe.response["filecontent"] = path.read_bytes()
-	frappe.response["type"] = "binary"
-	frappe.response["display_content_as"] = "attachment"
+	with export_operation_lock(name):
+		# Start a fresh transaction inside the per-operation lock so this request
+		# never reads a stale pre-cleanup snapshot.
+		frappe.db.commit()
+		if not frappe.db.exists(OPERATION, name):
+			frappe.throw("عملیات خروجی پیدا نشد.")
+		doc = frappe.get_doc(OPERATION, name)
+		if doc.kind != EXCEL_EXPORT:
+			frappe.throw("این عملیات یک خروجی اکسل نیست.")
+		if frappe.session.user not in ("Administrator", doc.owner):
+			frappe.throw("دانلود این فایل فقط برای صاحب خروجی مجاز است.", frappe.PermissionError)
+		if doc.status != "Completed":
+			frappe.throw("فایل خروجی هنوز آماده نیست.")
+		if not doc.file_url:
+			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+		file_row = export_file_record(doc)
+		if not file_row:
+			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+		if not file_row.is_private:
+			frappe.throw("فایل خروجی باید خصوصی باشد.")
+		if file_row.owner not in (doc.owner, "Administrator"):
+			frappe.throw("مالکیت فایل خروجی معتبر نیست.", frappe.PermissionError)
+		path = export_file_path(doc.file_url)
+		if not path or not path.is_file():
+			frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+		mark_export_download_active(name)
+		try:
+			try:
+				content = path.read_bytes()
+			except OSError:
+				frappe.throw("فایل این خروجی دیگر در دسترس نیست.")
+			frappe.response["filename"] = doc.file_name or "persian-translations.xlsx"
+			frappe.response["filecontent"] = content
+			frappe.response["type"] = "binary"
+			frappe.response["display_content_as"] = "attachment"
+		finally:
+			clear_export_download_active(name)
 
 
 def _file_from_url(file_url: str) -> Path:

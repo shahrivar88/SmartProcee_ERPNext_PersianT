@@ -135,8 +135,8 @@ def operation_status(name):
 
 @frappe.whitelist()
 @require_schema
-def operation_list(limit=20):
-	return operations.list_operations(limit=limit)
+def operation_list(limit=20, kind=None):
+	return operations.list_operations(limit=limit, kind=kind)
 
 
 @frappe.whitelist(methods=["POST"])

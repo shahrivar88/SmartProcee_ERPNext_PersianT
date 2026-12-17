@@ -278,9 +278,9 @@ class TestRouteIsolation(IntegrationTestCase):
 			r"const tick = \(\) => \{\n(.*?)\n\t\};\n",
 		]
 		bodies = [body for pattern in entry_points for body in re.findall(pattern, source, re.S)]
-		# Three `load()` methods (rows, operation queue, snapshots), the scan poll
-		# and the operation watcher.
-		self.assertEqual(len(bodies), 5)
+		# Four `load()` methods (rows, operation queue, export history, snapshots),
+		# the scan poll and the operation watcher.
+		self.assertEqual(len(bodies), 6)
 		for body in bodies:
 			with self.subTest(body=body.strip()[:60]):
 				self.assertIn("on_manager_page()", body.split("frappe.call", 1)[0])

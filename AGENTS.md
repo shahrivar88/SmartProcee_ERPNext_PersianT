@@ -19,7 +19,7 @@ Machine-wide skills (`smartprocess-erpnext`, official Frappe skills) add procedu
 | App install name | `smartprocee_erpnext_persiant` |
 | Desk title | فارسی‌ساز |
 | Latest published tag | `v1.2.2` |
-| Working version | `1.2.2` in `__init__.py` |
+| Working version | `1.2.3` in `__init__.py` |
 
 Do not rename the install name, DocType identifiers or database columns.
 

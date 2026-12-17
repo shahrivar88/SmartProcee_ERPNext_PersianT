@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.2.3]
+
+### Excel export reliability
+
+- Automatic download runs only after an export is `Completed`, belongs to the signed-in owner, has `file_available=true`, and has not already auto-downloaded in the current browser session. Downloads use a same-origin authenticated GET through `download_export` with a hidden anchor, not a popup window.
+- Manual actions remain available: download, download again, and download the latest available export. A new lightweight export history in the Translation Manager lists export time, operation id, status, record count, file size, availability and download action for the current user's exports (Administrator retains existing administrator visibility).
+- Starting a new export no longer deletes a previous export. Retention keeps the latest three completed exports whose private files are available per user; cleanup runs only after a new export is persisted and verified. Failed, cancelled and running exports never invalidate earlier files, and operation history is never deleted.
+- Export files are created through the Frappe `File` document with `content`, producing one registered private File and one physical workbook. This removes the duplicate base file left by the low-level `file_manager.save_file` path in Frappe 16.60.2 while keeping File validations and private-file ownership.
+- Export stages are persisted in the operation `detail` JSON: `queued`, `reading`, `resolving`, `building`, `saving`, `verifying`, `completed`. The running UI uses an indeterminate bar and separate stage counters; 100% is shown only after completion and file availability.
+- Polling has request overlap protection, one timer, bounded retry with exponential backoff for transient failures, manual retry after hard errors, and clear Persian messages when a completed export's file is no longer available.
+- Export lease ownership and cancellation are re-read with a locking current read after File insertion; verification/completion share one transaction, failed verification rolls the new File back, cancellation closes as `Cancelled` with no stale File reference, and cleanup commits each File deletion independently without clearing operation metadata on failure.
+- Download reads and retention deletion serialize through a per-operation Redis lock (with expiry) held only while the file bytes are read or the File is deleted, never across the HTTP response transfer. A per-operation lock test, simultaneous download test and real download-vs-cleanup race test passed.
+- Workbook package bytes are deterministic across calls (`docProps/core.xml` timestamp fixed), keeping the existing deterministic workbook contract.
+- Historical catalogue sources are proven with a version-aware registry (owner, source file, version span, replacement text and upstream commit evidence) so valid translations from earlier supported ERPNext 16 releases remain accepted without suppressing unrelated failures or changing `fa.csv`.
+
+### Excel export performance
+
+- New dedicated `export_engine.collect_rows` pipeline reads the matching source rows once, resolves location and translation values in one pass with operation-local references to Frappe's existing caches, filters and sorts once, and no longer calls the paginated grid path per page. Filtered exports no longer re-read the whole matching dataset for every output page.
+- Workbook generation uses openpyxl write-only mode while preserving worksheets, worksheet order, headers, column widths, frozen header, cell values, text-cell protection against formulas, row order and identity/import round-trip compatibility.
+- Progress commits are bounded during row resolution instead of committing every 100 rows.
+
+### Documentation and tests
+
+- Added `docs/EXCEL_EXPORT.md` with lifecycle, retention, download, migration, rollback, benchmark status and limitations.
+- Added regression coverage for export retrieval semantics, workbook features and large synthetic workbooks, retention, failure/cancellation, missing-file handling, path traversal, ownership and frontend contracts.
+
+### Benchmark status (PRE validation)
+
+- Baseline measured in the diagnostic run: 29,973 records in about 399 seconds.
+- v1.2.3 measured on PRE with the real 29,973-record dataset: worker duration 25.328 s, browser click-to-completed 28.975 s, 17 worksheets, 3,755,717 bytes, 167 SQL statements and 31 commits in the instrumented run, 187.6 MiB peak RSS.
+- 30,000-row in-memory synthetic workbook: 16.914 s build / 18.398 s read, 96.5 MiB peak RSS. 100,000-row in-memory synthetic workbook: 55.279 s build / 60.565 s read, 202.0 MiB peak RSS.
+- Content equivalence against the unchanged grid path: 29,973 rows, 0 missing, 0 extra, 0 field differences. See `docs/EXCEL_EXPORT.md` for details.
+- Release provenance gate `release_check` now passes with the unchanged catalogue SHA-256. Migration completed with exit code 0 after the Helpdesk NLTK corpus download finished. See `docs/RELEASE_NOTES_1.2.3.md`.
+
 ## [1.2.2]
 
 ### Desk navigation

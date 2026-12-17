@@ -12,10 +12,14 @@ not to the person translating.
 
 import hashlib
 import re
+from datetime import datetime
 from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
+from openpyxl.writer.excel import ExcelWriter
 
 from smartprocee_erpnext_persiant.persian_translation.technical import technical_reason
 from smartprocee_erpnext_persiant.persian_translation.validate import check_translation
@@ -25,6 +29,7 @@ OTHER_SHEET = "سایر"
 SHEET_TITLE_LIMIT = 31
 _INVALID_SHEET_CHARS = re.compile(r"[:\\/?*\[\]]")
 HEADER_SCAN_ROWS = 5
+FIXED_WORKBOOK_TIMESTAMP = datetime(2000, 1, 1)
 
 # Internal key -> the header text it is written with, then the headers an older
 # workbook may still carry.
@@ -73,21 +78,34 @@ STATUS_LABELS = {
 
 
 def build_workbook(rows) -> bytes:
-	"""One worksheet per app; the App column, not the sheet title, identifies the app."""
+	"""One worksheet per app; the App column, not the sheet title, identifies the app.
+
+	Write-only mode keeps the workbook from retaining every cell object in memory
+	until save. The serialized workbook is identical in content and layout to the
+	regular mode: same sheets, headers, widths, frozen header, row order and text
+	cells. ``WriteOnlyWorksheet`` serializes sheet properties when the first row
+	of that sheet is appended, so widths and the freeze pane are set first.
+	"""
 	groups = {}
 	for row in rows:
 		app = (row.get("app") or "").strip() or OTHER_SHEET
 		groups.setdefault(app, []).append(row)
 	order = sorted(groups, key=_sheet_order)
-	book = Workbook()
+	book = Workbook(write_only=True)
+	# Keep the package bytes deterministic across calls; openpyxl otherwise stamps
+	# the current second into docProps/core.xml.
+	book.properties.created = FIXED_WORKBOOK_TIMESTAMP
+	book.properties.modified = FIXED_WORKBOOK_TIMESTAMP
 	used_titles = set()
 	if not order:
-		_write_sheet(book.active, OTHER_SHEET, [])
-	for index, app in enumerate(order):
-		sheet = book.active if index == 0 else book.create_sheet()
-		_write_sheet(sheet, _unique_sheet_title(app, used_titles), groups[app])
+		_write_sheet(book.create_sheet(), OTHER_SHEET, [])
+	for app in order:
+		_write_sheet(book.create_sheet(), _unique_sheet_title(app, used_titles), groups[app])
 	payload = BytesIO()
-	book.save(payload)
+	# `save_workbook` stamps the current second into `modified`; constructing the
+	# writer directly keeps the fixed timestamp and deterministic package bytes.
+	archive = ZipFile(payload, "w", ZIP_DEFLATED, allowZip64=True)
+	ExcelWriter(book, archive).save()
 	return payload.getvalue()
 
 
@@ -315,24 +333,28 @@ def _error_cell(key: str, error) -> str:
 
 def _write_sheet(sheet, title: str, rows) -> None:
 	sheet.title = title
-	sheet.append(list(HEADERS))
 	for position, width in enumerate(WIDTHS, start=1):
 		sheet.column_dimensions[get_column_letter(position)].width = width
-	for row in rows:
-		sheet.append([_cell_value(key, row) for key, _aliases in COLUMNS])
-		_force_text(sheet, sheet.max_row)
 	sheet.freeze_panes = "A2"
+	_append_text_row(sheet, list(HEADERS))
+	for row in rows:
+		_append_text_row(sheet, [_cell_value(key, row) for key, _aliases in COLUMNS])
 
 
-def _force_text(sheet, row: int) -> None:
-	"""Keep every written cell a string.
+def _append_text_row(sheet, values) -> None:
+	"""Append one row with every cell explicitly stored as text.
 
-	A Persian value that happens to start with `=` must round-trip unchanged: as a
-	formula cell it would read back as an empty `data_only` value and the row would
-	be treated as "leave me alone".
+	A string that starts with ``=`` must round-trip as a string, not as a live
+	formula. ``WriteOnlyCell.data_type = "s"`` gives both the normal and the
+	write-only worksheet that guarantee.
 	"""
-	for position in range(1, len(COLUMNS) + 1):
-		sheet.cell(row, position).data_type = "s"
+	cells = []
+	for value in values:
+		text = value if isinstance(value, str) else ("" if value is None else str(value))
+		cell = WriteOnlyCell(sheet, value=text)
+		cell.data_type = "s"
+		cells.append(cell)
+	sheet.append(cells)
 
 
 def _cell_value(key: str, row) -> str:
